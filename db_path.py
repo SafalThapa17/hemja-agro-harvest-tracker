@@ -44,6 +44,75 @@ def is_demo() -> bool:
     return is_public() or db_file().name == "demo.db"
 
 
+# Made-up business records whose dates move forward with the calendar. Kalimati prices are
+# real market data and keep their true dates (shown as a snapshot).
+SHIFT_COLUMNS = {
+    "purchases": ["date"], "sales": ["date"], "expenses": ["date"], "wage_payments": ["payment_date"],
+    "product_loss": ["date"], "storage_records": ["date_in", "season_start", "season_end"],
+    "storage_withdrawals": ["withdrawal_date"], "storage_payments": ["payment_date"],
+    "sale_payments": ["payment_date"], "electricity_bills": ["due_date", "paid_date"],
+}
+
+
+def snapshot_date(conn=None):
+    """Last day of the made-up records as published (public mode), else None."""
+    import sqlite3
+    from datetime import date
+    c = conn or sqlite3.connect(db_file())
+    try:
+        row = c.execute("SELECT value FROM settings WHERE key = 'demo_snapshot_date'").fetchone()
+        return date.fromisoformat(row[0]) if row and row[0] else None
+    except Exception:
+        return None
+    finally:
+        if conn is None:
+            c.close()
+
+
+def price_snapshot_date():
+    """In public mode: the date the Kalimati prices were captured (the original snapshot)."""
+    import sqlite3
+    from datetime import date
+    if not is_public():
+        return None
+    c = sqlite3.connect(db_file())
+    try:
+        row = c.execute("SELECT value FROM settings WHERE key = 'price_snapshot_date'").fetchone()
+        return date.fromisoformat(row[0]) if row and row[0] else None
+    except Exception:
+        return None
+    finally:
+        c.close()
+
+
+def shift_demo_dates(path):
+    """Move the made-up records forward so their last day is today."""
+    import sqlite3
+    from datetime import date
+    c = sqlite3.connect(path)
+    snap = snapshot_date(c)
+    if snap is None:
+        c.close()
+        return 0
+    days = (date.today() - snap).days
+    c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('price_snapshot_date', ?)", (snap.isoformat(),))
+    if days > 0:
+        mod = f"+{days} days"
+        for table, cols in SHIFT_COLUMNS.items():
+            try:
+                for col in cols:
+                    c.execute(f"UPDATE {table} SET {col} = date({col}, ?) "
+                              f"WHERE {col} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'", (mod,))
+            except sqlite3.OperationalError:
+                pass      # table or column absent in this version
+        for key in ("potato_season_start", "potato_season_end"):
+            c.execute("UPDATE settings SET value = date(value, ?) WHERE key = ?", (mod, key))
+        c.execute("UPDATE settings SET value = ? WHERE key = 'demo_snapshot_date'", (date.today().isoformat(),))
+    c.commit()
+    c.close()
+    return days
+
+
 def reset_public_db(force=False) -> bool:
     """Unpack a fresh demo database if there is none or it is older than PUBLIC_RESET_HOURS.
     Returns True if it was reset. Visitors' changes are thrown away on reset."""
@@ -61,6 +130,7 @@ def reset_public_db(force=False) -> bool:
     with gzip.open(PUBLIC_BUNDLE, "rb") as src, open(tmp, "wb") as dst:
         shutil.copyfileobj(src, dst)
     os.replace(tmp, path)
+    shift_demo_dates(path)
     # Restart the staged cold-room story (rot in Chamber 2, ethylene in Chamber 5) from now.
     import storage_monitor
     storage_monitor.simulate()

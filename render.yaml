@@ -1,0 +1,10 @@
+# Render Blueprint: the public demo as a free web service.
+# Render dashboard → New → Blueprint → pick this repository → Apply.
+services:
+  - type: web
+    name: hemja-agro-harvest-tracker
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /ask/
+    autoDeploy: true

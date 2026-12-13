@@ -63,6 +63,10 @@ def main():
     c.execute("DELETE FROM sensor_readings")
     for k, v in PUBLIC_SETTINGS.items():
         c.execute("UPDATE settings SET value = ? WHERE key = ?", (v, k))
+    # The day the made-up records end; the public app shifts them forward to "today".
+    # (the day seed_demo.py ran: it writes records up to that day)
+    snap = c.execute("SELECT date(MAX(created_at)) FROM sales").fetchone()[0]
+    c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('demo_snapshot_date', ?)", (snap,))
     c.commit()
     c.execute("VACUUM")
     c.close()
@@ -70,6 +74,7 @@ def main():
     OUT.parent.mkdir(exist_ok=True)
     with open(tmp, "rb") as src, gzip.open(OUT, "wb", compresslevel=9) as dst:
         shutil.copyfileobj(src, dst)
+    print(f"Records end {snap}.")
     print(f"Wrote {OUT.relative_to(ROOT)}: {OUT.stat().st_size / 1e6:.1f} MB "
           f"(from {tmp.stat().st_size / 1e6:.1f} MB)")
 

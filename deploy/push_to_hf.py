@@ -1,5 +1,7 @@
 """
 Publish the committed code to a Hugging Face Space as a live public demo.
+Note: Hugging Face requires a PRO subscription for Docker Spaces (as of Dec 2026);
+render.yaml is the free alternative.
 
 One-time setup (in your own terminal):
     source venv/bin/activate

@@ -168,6 +168,9 @@ def bills_and_cash():
 
 
 def data_freshness():
+    from db_path import is_public
+    if is_public():
+        return []          # the public demo uses a fixed price snapshot, shown on the page
     import market_data
     conn = market_data.get_conn()
     last = conn.execute("SELECT MAX(price_date) FROM kalimati_raw").fetchone()[0]

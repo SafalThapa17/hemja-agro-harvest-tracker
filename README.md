@@ -217,7 +217,8 @@ Then open http://127.0.0.1:5001. With no records yet, the app starts empty.
 - **Price model:** `python price_model.py train` and `python price_model.py evaluate`.
 - **Bill reader / Claude assistant / Claude in "Just tell it":** need an Anthropic API key (`ant auth login`, or set `ANTHROPIC_API_KEY`).
 - **Real sensors:** set `HARVEST_SENSOR_KEY` and send it as an `X-Sensor-Key` header to `POST /monitor/api/readings`.
-- **Hosting:** the `Dockerfile` runs the public demo (used by the Hugging Face Space, via `python deploy/push_to_hf.py`); `.devcontainer/` sets up Codespaces.
+- **Hosting:** the `Dockerfile` runs the public demo. `render.yaml` deploys it to Render's free tier, and `.devcontainer/` sets up Codespaces. (`deploy/push_to_hf.py` does the same for a Hugging Face Space, which needs a PRO account for Docker apps.)
+- **Dates in the public demo:** on each reset the made-up records are moved forward so they end today. Kalimati prices are real market data and keep their true dates, marked as a demo snapshot.
 
 The real business database is never in this repository. What is included: the made-up demo database (`demo_data/`) and the trained price models (`models/price/`, pinned to the library versions in `requirements.txt`). The 2013–2023 price archive came from an earlier project of mine; `backfill` can rebuild recent years from the Kalimati website.
 

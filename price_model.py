@@ -350,6 +350,9 @@ def room_advice(room, r, trusted_qs, c):
     return out
 
 
+_PUBLIC_CACHE = {}
+
+
 def forecast_all(settings, rooms_by_series=None):
     models = load_models()
     calibration = load_calibration()
@@ -368,7 +371,10 @@ def forecast_all(settings, rooms_by_series=None):
         r["price"] = float(obs["price"].iloc[-1])
         tail = obs[obs.index >= last_day - pd.Timedelta(days=180)]
         r["history"] = {"dates": [str(d.date()) for d in tail.index], "prices": [round(float(p), 2) for p in tail["price"]]}
-        age = (pd.Timestamp(date.today()) - last_day).days
+        from db_path import price_snapshot_date
+        snap = price_snapshot_date()
+        r["price_snapshot"] = str(snap) if snap else None
+        age = (pd.Timestamp(snap or date.today()) - last_day).days
         r["age_days"] = age
         if models is None:
             r["status"] = "no_model"
@@ -377,9 +383,15 @@ def forecast_all(settings, rooms_by_series=None):
         else:
             qs_by_h = {}
             for h in HORIZONS:
-                row = build_frame(key, h).loc[[last_day]]
-                raw = predict_quantiles(models[h], row)
-                qs_by_h[h] = apply_calibration(raw, key, calibration.get(h), row["season_h"])[0]
+                ck = (key, h, str(last_day))
+                if snap and ck in _PUBLIC_CACHE:     # public demo: prices never change between resets
+                    raw, season_h = _PUBLIC_CACHE[ck]
+                else:
+                    row = build_frame(key, h).loc[[last_day]]
+                    raw, season_h = predict_quantiles(models[h], row), row["season_h"]
+                    if snap:
+                        _PUBLIC_CACHE[ck] = (raw, season_h)
+                qs_by_h[h] = apply_calibration(raw, key, calibration.get(h), season_h)[0]
             trusted = trusted_horizons(key)
             action, best, options = recommend(r["price"], {h: qs_by_h[h] for h in trusted} or qs_by_h, costs[key])
             if not trusted:
