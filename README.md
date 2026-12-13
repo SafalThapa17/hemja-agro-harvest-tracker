@@ -6,10 +6,9 @@ I run Hemja Agro Private Limited in Hemja, Kaski. We store seed potatoes and app
 
 ## Try it
 
-<!-- LIVE_DEMO_LINK -->
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SafalThapa17/hemja-agro-harvest-tracker?quickstart=1)
+**▶ Live demo: https://hemja-agro-harvest-tracker.onrender.com**. No sign-in needed. It runs on a free server that sleeps when idle, so the first visit can take about a minute to wake up.
 
-**In GitHub Codespaces:** sign in, wait about 2 minutes, and the app opens in your browser.
+**Or run your own copy:** [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SafalThapa17/hemja-agro-harvest-tracker?quickstart=1). Sign in, wait about 2 minutes, and the app opens in your browser.
 
 The demo uses made-up records, so add, edit and delete freely: it resets every few hours. Good things to try:
 - Press **/** and type *"Sold 20 sacks red potato to Kalimati Wholesale Traders at 45, on credit"* or *"भीम सापकोटाले बीस बोरा निकाले, दस हजार तिरे"* (Bhim Sapkota took out twenty sacks, paid ten thousand).
