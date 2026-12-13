@@ -1133,3 +1133,6 @@ tbody tr.row-outstanding:hover { background: #fde8e8; }
 .tell-banner mark, .tell-filled { background: #fef9c3 !important; }
 .tell-filled { border-color: #facc15 !important; }
 .tell-newnote { color: #5b21b6; font-size: .76rem; }
+
+.demo-strip a { color: #92400e; font-weight: 600; text-decoration: underline; }
+.demo-strip kbd { font-family: inherit; background: #fff; border: 1px solid #fcd34d; border-radius: 4px; padding: 0 5px; font-size: .8em; }

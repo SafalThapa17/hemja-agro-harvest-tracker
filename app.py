@@ -40,8 +40,17 @@ def create_app():
     # Set HARVEST_SECRET_KEY when hosting; locally a fresh random key is fine.
     app.secret_key = os.environ.get('HARVEST_SECRET_KEY') or secrets.token_hex(32)
 
+    from db_path import is_public, reset_public_db
+    if is_public():
+        reset_public_db()
+
     # Initialise DB (creates tables + seeds settings if not present)
     init_db()
+
+    if is_public():
+        @app.before_request
+        def _maybe_reset_demo():
+            reset_public_db()           # cheap check; unpacks a fresh copy every few hours
 
     # ── Register blueprints ──────────────────────────────────────────────────
     from routes.dashboard    import dashboard_bp
@@ -81,7 +90,7 @@ def create_app():
     # ── Context processor: inject dropdown data into every template ──────────
     @app.context_processor
     def inject_globals():
-        from db_path import is_demo
+        from db_path import is_demo, is_public
         from database import (get_all_products, get_all_suppliers,
                                get_all_customers, get_all_employees,
                                get_all_storage_records, get_all_settings)
@@ -93,6 +102,7 @@ def create_app():
             active_storage = [dict(r) for r in get_all_storage_records(status='active')],
             app_settings   = get_all_settings(),
             demo_mode      = is_demo(),
+            public_mode    = is_public(),
         )
 
     # ── Custom tojson filter: handles sqlite3.Row objects ────────────────────
@@ -103,4 +113,5 @@ def create_app():
 
 if __name__ == '__main__':
     app = create_app()
-    app.run(debug=True, host='127.0.0.1', port=5001)
+    from db_path import is_public
+    app.run(debug=not is_public(), host='127.0.0.1', port=5001)

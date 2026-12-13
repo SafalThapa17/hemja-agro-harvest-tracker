@@ -1,9 +1,12 @@
-Flask>=3.0
-python-dateutil==2.8.2
-anthropic>=2.20
-pandas
-numpy
-scikit-learn
-requests
-nepali-datetime
-joblib
+# Exact versions: the saved price models must load with the scikit-learn they were trained with.
+Flask==3.1.3
+gunicorn==23.0.0
+anthropic==2.20.0
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+joblib==1.6.0
+requests==2.34.2
+nepali-datetime==1.0.8.5
+python-dateutil==2.9.0.post0

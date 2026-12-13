@@ -9,8 +9,8 @@ data/*.db-journal
 data/*.db-wal
 data/*.db-shm
 
-# Large generated files
-models/
+# Large generated files (the trained models themselves are committed for the demo)
+models/price/backtest_predictions.csv
 
 # Local / editor
 .DS_Store

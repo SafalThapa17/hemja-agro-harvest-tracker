@@ -1,6 +1,9 @@
 """
 routes/monitor.py — Cold room conditions (sensor readings and Good/Watch/Act).
 """
+import hmac
+import os
+from db_path import is_public
 
 from flask import Blueprint, jsonify, render_template, request
 
@@ -63,6 +66,9 @@ def api_readings():
     """For real sensors: POST JSON {"room_id": 1, "ts": "2026-12-13T14:15" (optional),
     "temp_c": 3.6, "rh_pct": 93, "co2_ppm": 3400, "ethylene_ppm": 0.2, "voc_ppm": 2, "o2_pct": 20.6}.
     A list of such objects is also accepted."""
+    key = os.environ.get('HARVEST_SENSOR_KEY', '')
+    if (key or is_public()) and not (key and hmac.compare_digest(request.headers.get('X-Sensor-Key', ''), key)):
+        return jsonify({'success': False, 'message': 'Missing or wrong X-Sensor-Key header'}), 403
     payload = request.get_json(silent=True)
     items = payload if isinstance(payload, list) else [payload]
     saved = 0

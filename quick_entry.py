@@ -736,7 +736,10 @@ def parse(text):
         return {"ok": False, "message": "Keep it to one entry (under 500 characters)."}
     L = _lists()
     note = _claude_down_note
-    if time.time() >= _claude_down_until:
+    from db_path import is_public
+    if is_public():
+        note = "This public demo uses the built-in reader only (Claude runs on the owner's computer)."
+    elif time.time() >= _claude_down_until:
         try:
             r = parse_claude(text, L)
             _claude_down_note = None

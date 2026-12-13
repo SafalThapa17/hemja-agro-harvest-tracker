@@ -4,6 +4,18 @@
 
 I run Hemja Agro Private Limited in Hemja, Kaski. We store seed potatoes and apples in five 200 MT cold chambers (1,000 MT in total), trade our own stock, and rent storage space to 700+ farmers a year. 
 
+## Try it
+
+<!-- LIVE_DEMO_LINK -->
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/SafalThapa17/hemja-agro-harvest-tracker?quickstart=1)
+
+**In GitHub Codespaces:** sign in, wait about 2 minutes, and the app opens in your browser.
+
+The demo uses made-up records, so add, edit and delete freely: it resets every few hours. Good things to try:
+- Press **/** and type *"Sold 20 sacks red potato to Kalimati Wholesale Traders at 45, on credit"* or *"भीम सापकोटाले बीस बोरा निकाले, दस हजार तिरे"* (Bhim Sapkota took out twenty sacks, paid ten thousand).
+- Open **Cold Rooms**: Chamber 2 is developing rot. Then see how **When to Sell** changes its advice for that room.
+- Ask *"who owes us rent?"* and open **How I found this**.
+
 ![Dashboard with the daily brief](docs/screenshots/dashboard.png)
 
 ---
@@ -197,14 +209,17 @@ python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 python app.py                 # real records: data/harvest.db
 ```
-Then open http://127.0.0.1:5001.
+Then open http://127.0.0.1:5001. With no records yet, the app starts empty.
 
-- **Demo data:** `python seed_demo.py`, then `./run_demo.sh` (or `HARVEST_DB=demo python app.py`).
+- **Public demo locally** (what the live link and Codespaces run): `HARVEST_PUBLIC=1 python app.py`. It unpacks `demo_data/demo.db.gz` (made-up records plus real Kalimati prices) into a temporary file and resets it every 6 hours. Claude features, price downloads and backup restore are switched off.
+- **Demo data for presentations:** `python seed_demo.py`, then `./run_demo.sh` (or `HARVEST_DB=demo python app.py`). `python deploy/build_public_demo.py` refreshes the public bundle from it; it refuses to build if any name from the real records appears.
 - **Market prices:** `python market_data.py update` fetches recent Kalimati days; `python market_data.py backfill 2023-09-01 2026-12-13` fetches a range.
 - **Price model:** `python price_model.py train` and `python price_model.py evaluate`.
 - **Bill reader / Claude assistant / Claude in "Just tell it":** need an Anthropic API key (`ant auth login`, or set `ANTHROPIC_API_KEY`).
+- **Real sensors:** set `HARVEST_SENSOR_KEY` and send it as an `X-Sensor-Key` header to `POST /monitor/api/readings`.
+- **Hosting:** the `Dockerfile` runs the public demo (used by the Hugging Face Space, via `python deploy/push_to_hf.py`); `.devcontainer/` sets up Codespaces.
 
-The databases and trained models are not in this repository: they hold business records and are large. The 2013–2023 price archive came from an earlier project of mine; without it, `backfill` can rebuild recent years from the Kalimati website.
+The real business database is never in this repository. What is included: the made-up demo database (`demo_data/`) and the trained price models (`models/price/`, pinned to the library versions in `requirements.txt`). The 2013–2023 price archive came from an earlier project of mine; `backfill` can rebuild recent years from the Kalimati website.
 
 ## Project layout
 
@@ -221,6 +236,10 @@ quick_entry.py      "Just tell it": sentence → filled-in form (Claude or built
 assistant.py        Claude-based assistant (optional)
 bill_reader.py      Claude reads NEA bills (optional)
 seed_demo.py        Builds the demo database
+db_path.py          Which database to use; public demo mode and its resets
+deploy/             Public demo bundle builder, Hugging Face upload
+demo_data/          Made-up demo database (compressed) for the public demo
+models/price/       Trained forecast models and backtest results
 routes/, templates/, static/   Pages
 ```
 

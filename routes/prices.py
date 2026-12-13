@@ -1,6 +1,7 @@
 """
 routes/prices.py — "When to sell": Kalimati price forecasts and sell/hold advice.
 """
+from db_path import is_public
 
 import threading
 
@@ -33,6 +34,8 @@ def index():
 @prices_bp.route('/update', methods=['POST'])
 def update():
     """Download any missing days from Kalimati, then retrain the models."""
+    if is_public():
+        return jsonify({'success': False, 'message': "Switched off in the public demo: prices are a fixed snapshot." }), 403
     if not _update_lock.acquire(blocking=False):
         return jsonify({'success': False, 'message': 'An update is already running'}), 409
     try:

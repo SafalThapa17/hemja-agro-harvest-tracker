@@ -1,0 +1,275 @@
+{
+  "forecast": [
+    {
+      "key": "apple_fuji",
+      "label": "Apple (Fuji)",
+      "h": 7,
+      "n": 2273,
+      "period": "2020-07-04 to 2026-12-06",
+      "mae_model": 7.79,
+      "mae_no_change": 7.31,
+      "mae_last_years": 12.02,
+      "mape_model": 2.7,
+      "direction_big_moves": 28.7,
+      "coverage_80": 93.8
+    },
+    {
+      "key": "apple_fuji",
+      "label": "Apple (Fuji)",
+      "h": 14,
+      "n": 2267,
+      "period": "2020-07-04 to 2026-11-29",
+      "mae_model": 12.96,
+      "mae_no_change": 11.08,
+      "mae_last_years": 17.35,
+      "mape_model": 4.5,
+      "direction_big_moves": 34.8,
+      "coverage_80": 95.2
+    },
+    {
+      "key": "apple_fuji",
+      "label": "Apple (Fuji)",
+      "h": 21,
+      "n": 2258,
+      "period": "2020-07-04 to 2026-11-22",
+      "mae_model": 16.88,
+      "mae_no_change": 13.83,
+      "mae_last_years": 21.04,
+      "mape_model": 5.9,
+      "direction_big_moves": 42.4,
+      "coverage_80": 95.5
+    },
+    {
+      "key": "apple_fuji",
+      "label": "Apple (Fuji)",
+      "h": 28,
+      "n": 2251,
+      "period": "2020-07-04 to 2026-11-15",
+      "mae_model": 20.61,
+      "mae_no_change": 15.95,
+      "mae_last_years": 23.77,
+      "mape_model": 7.2,
+      "direction_big_moves": 49.7,
+      "coverage_80": 96.5
+    },
+    {
+      "key": "apple_local",
+      "label": "Apple (Local)",
+      "h": 7,
+      "n": 1389,
+      "period": "2020-01-01 to 2026-12-05",
+      "mae_model": 9.31,
+      "mae_no_change": 8.57,
+      "mae_last_years": 15.52,
+      "mape_model": 4.7,
+      "direction_big_moves": 62.4,
+      "coverage_80": 90.5
+    },
+    {
+      "key": "apple_local",
+      "label": "Apple (Local)",
+      "h": 14,
+      "n": 1329,
+      "period": "2020-01-01 to 2026-11-29",
+      "mae_model": 16.18,
+      "mae_no_change": 14.08,
+      "mae_last_years": 22.97,
+      "mape_model": 8.2,
+      "direction_big_moves": 53.7,
+      "coverage_80": 91.0
+    },
+    {
+      "key": "apple_local",
+      "label": "Apple (Local)",
+      "h": 21,
+      "n": 1302,
+      "period": "2020-01-01 to 2026-11-22",
+      "mae_model": 21.52,
+      "mae_no_change": 17.74,
+      "mae_last_years": 27.87,
+      "mape_model": 11.0,
+      "direction_big_moves": 47.3,
+      "coverage_80": 88.3
+    },
+    {
+      "key": "apple_local",
+      "label": "Apple (Local)",
+      "h": 28,
+      "n": 1257,
+      "period": "2020-01-01 to 2026-11-15",
+      "mae_model": 26.46,
+      "mae_no_change": 20.92,
+      "mae_last_years": 33.0,
+      "mape_model": 13.6,
+      "direction_big_moves": 51.8,
+      "coverage_80": 88.8
+    },
+    {
+      "key": "potato_red",
+      "label": "Potato Red",
+      "h": 7,
+      "n": 2451,
+      "period": "2020-01-01 to 2026-12-06",
+      "mae_model": 3.12,
+      "mae_no_change": 3.16,
+      "mae_last_years": 3.53,
+      "mape_model": 6.6,
+      "direction_big_moves": 76.9,
+      "coverage_80": 90.9
+    },
+    {
+      "key": "potato_red",
+      "label": "Potato Red",
+      "h": 14,
+      "n": 2441,
+      "period": "2020-01-01 to 2026-11-29",
+      "mae_model": 4.33,
+      "mae_no_change": 4.88,
+      "mae_last_years": 4.7,
+      "mape_model": 9.3,
+      "direction_big_moves": 82.7,
+      "coverage_80": 91.9
+    },
+    {
+      "key": "potato_red",
+      "label": "Potato Red",
+      "h": 21,
+      "n": 2439,
+      "period": "2020-01-01 to 2026-11-22",
+      "mae_model": 5.25,
+      "mae_no_change": 6.51,
+      "mae_last_years": 5.56,
+      "mape_model": 11.4,
+      "direction_big_moves": 86.8,
+      "coverage_80": 92.6
+    },
+    {
+      "key": "potato_red",
+      "label": "Potato Red",
+      "h": 28,
+      "n": 2431,
+      "period": "2020-01-01 to 2026-11-15",
+      "mae_model": 5.9,
+      "mae_no_change": 8.11,
+      "mae_last_years": 6.12,
+      "mape_model": 12.8,
+      "direction_big_moves": 89.8,
+      "coverage_80": 92.3
+    },
+    {
+      "key": "potato_white",
+      "label": "Potato White",
+      "h": 7,
+      "n": 1323,
+      "period": "2020-04-25 to 2026-12-06",
+      "mae_model": 2.98,
+      "mae_no_change": 2.98,
+      "mae_last_years": 3.61,
+      "mape_model": 7.9,
+      "direction_big_moves": 68.2,
+      "coverage_80": 92.0
+    },
+    {
+      "key": "potato_white",
+      "label": "Potato White",
+      "h": 14,
+      "n": 1240,
+      "period": "2020-04-25 to 2026-11-29",
+      "mae_model": 4.37,
+      "mae_no_change": 4.69,
+      "mae_last_years": 5.02,
+      "mape_model": 12.0,
+      "direction_big_moves": 74.1,
+      "coverage_80": 94.4
+    },
+    {
+      "key": "potato_white",
+      "label": "Potato White",
+      "h": 21,
+      "n": 1200,
+      "period": "2020-04-25 to 2026-11-22",
+      "mae_model": 5.1,
+      "mae_no_change": 6.07,
+      "mae_last_years": 5.77,
+      "mape_model": 14.1,
+      "direction_big_moves": 79.4,
+      "coverage_80": 95.7
+    },
+    {
+      "key": "potato_white",
+      "label": "Potato White",
+      "h": 28,
+      "n": 1135,
+      "period": "2020-04-25 to 2026-11-15",
+      "mae_model": 5.71,
+      "mae_no_change": 7.13,
+      "mae_last_years": 6.37,
+      "mape_model": 15.8,
+      "direction_big_moves": 84.9,
+      "coverage_80": 95.5
+    }
+  ],
+  "decision": [
+    {
+      "key": "potato_red",
+      "label": "Potato Red",
+      "weeks": 320,
+      "period": "2020-01-26 to 2026-11-15",
+      "hold_weeks": 67,
+      "hold_win_rate": 88.1,
+      "avg_gain_when_hold": 4.9,
+      "avg_gain_per_week": {
+        "model": 1.03,
+        "always_hold_28": -1.91,
+        "last_years_rule": 2.03,
+        "perfect_hindsight": 4.37
+      }
+    },
+    {
+      "key": "potato_white",
+      "label": "Potato White",
+      "weeks": 116,
+      "period": "2020-04-26 to 2026-11-15",
+      "hold_weeks": 32,
+      "hold_win_rate": 59.4,
+      "avg_gain_when_hold": 2.25,
+      "avg_gain_per_week": {
+        "model": 0.62,
+        "always_hold_28": -3.27,
+        "last_years_rule": 0.2,
+        "perfect_hindsight": 3.49
+      }
+    },
+    {
+      "key": "apple_fuji",
+      "label": "Apple (Fuji)",
+      "weeks": 304,
+      "period": "2020-07-19 to 2026-11-15",
+      "hold_weeks": 20,
+      "hold_win_rate": 35.0,
+      "avg_gain_when_hold": -12.2,
+      "avg_gain_per_week": {
+        "model": -0.8,
+        "always_hold_28": -6.82,
+        "last_years_rule": -2.52,
+        "perfect_hindsight": 9.47
+      }
+    },
+    {
+      "key": "apple_local",
+      "label": "Apple (Local)",
+      "weeks": 156,
+      "period": "2020-01-05 to 2026-11-01",
+      "hold_weeks": 18,
+      "hold_win_rate": 22.2,
+      "avg_gain_when_hold": -9.33,
+      "avg_gain_per_week": {
+        "model": -1.08,
+        "always_hold_28": -0.6,
+        "last_years_rule": -2.55,
+        "perfect_hindsight": 14.92
+      }
+    }
+  ],
+  "evaluated_at": "2026-12-13T11:07:01"
+}

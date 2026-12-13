@@ -1,0 +1,12 @@
+.git
+venv
+data
+__pycache__
+*.pyc
+.DS_Store
+.env
+.claude
+.devcontainer
+docs
+harvest_tracker_briefing.md
+models/price/backtest_predictions.csv

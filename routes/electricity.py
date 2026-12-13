@@ -1,3 +1,4 @@
+from db_path import is_public
 import sqlite3
 from flask import Blueprint, render_template, request, jsonify
 from datetime import date
@@ -74,6 +75,8 @@ def add():
 
 @electricity_bp.route('/read-bill', methods=['POST'])
 def read_bill():
+    if is_public():
+        return jsonify({'success': False, 'message': "Switched off in the public demo: the bill reader sends files to Claude, so it only runs on the owner's computer."}), 403
     f = request.files.get('bill')
     if not f:
         return jsonify({'success': False, 'message': 'No file uploaded'}), 400

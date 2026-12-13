@@ -143,8 +143,14 @@
   <!-- Page content -->
   <main class="page-content">
     {% if demo_mode %}
+    {% if public_mode %}
+    <div class="demo-strip"><i class="ti ti-flask"></i> <strong>Public demo</strong> with made-up records. Add, edit and delete anything:
+      it resets every few hours. Try <strong>Just tell it</strong> (press <kbd>/</kbd>) or <a href="/ask/">Ask</a>.
+      <a href="https://github.com/SafalThapa17/hemja-agro-harvest-tracker" target="_blank" rel="noopener">Code on GitHub</a></div>
+    {% else %}
     <div class="demo-strip"><i class="ti ti-flask"></i> <strong>Demo data</strong> — sample records for presentations, not real business figures.
       Restart the app without <code>HARVEST_DB=demo</code> to see your real records.</div>
+    {% endif %}
     {% endif %}
     {% block content %}{% endblock %}
   </main>
