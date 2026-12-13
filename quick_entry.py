@@ -188,6 +188,86 @@ def match_product(t, products, require_stock=False):
     return scored[0][1], None
 
 
+# ── Number words (speech recognition often writes "twenty", "दस हजार") ─────────
+
+_EN_NUM = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen".split())}
+_EN_NUM.update({"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+                "eighty": 80, "ninety": 90})
+_NE_NUM = {
+    "एक": 1, "दुई": 2, "तीन": 3, "तिन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छ": 6, "सात": 7, "आठ": 8,
+    "नौ": 9, "दस": 10, "दश": 10, "एघार": 11, "बाह्र": 12, "तेह्र": 13, "चौध": 14, "पन्ध्र": 15,
+    "सोह्र": 16, "सत्र": 17, "अठार": 18, "उन्नाइस": 19, "बीस": 20, "बिस": 20, "पच्चीस": 25,
+    "पच्चिस": 25, "तीस": 30, "तिस": 30, "पैँतीस": 35, "चालीस": 40, "चालिस": 40, "पैंतालीस": 45,
+    "पचास": 50, "साठी": 60, "साठ": 60, "सत्तरी": 70, "असी": 80, "नब्बे": 90, "आधा": 0.5,
+}
+_SCALE = {"hundred": 100, "सय": 100, "thousand": 1000, "हजार": 1000, "lakh": 100000, "lakhs": 100000,
+          "lac": 100000, "लाख": 100000, "crore": 10000000, "करोड": 10000000}
+
+
+def _num_token(tok):
+    if tok in _EN_NUM:
+        return _EN_NUM[tok]
+    if tok in _NE_NUM:
+        return _NE_NUM[tok]
+    if re.fullmatch(r"\d+(?:\.\d+)?", tok):
+        return float(tok)
+    return None
+
+
+def _scale_token(tok):
+    for w, n in _SCALE.items():               # allow Nepali endings: हजारको, लाखमा
+        if tok == w or (re.search(r"[\u0900-\u097F]", w) and tok.startswith(w)):
+            return n, tok[len(w):]
+    return None, None
+
+
+def words_to_digits(text):
+    """'twenty sacks, paid ten thousand' -> '20 sacks, paid 10000'; 'दस हजार' -> '10000'; '2.5 lakh' -> '250000'."""
+    parts = re.split(r"(\s+|[,.;!?।](?!\d))", text)
+    out, run, total, cur, tail = [], False, 0.0, 0.0, ""
+    after_scale = False
+
+    def flush():
+        nonlocal run, total, cur, tail
+        if run:
+            v = total + cur
+            out.append(f"{v:g}" if v != int(v) else str(int(v)))
+            if tail:
+                out.append(tail)
+            out.append(" ")
+        run, total, cur, tail = False, 0.0, 0.0, ""
+
+    for part in parts:
+        if not part or part.isspace():
+            continue
+        tok = part.strip()
+        n = _num_token(tok)
+        sc, rest = _scale_token(tok)
+        if n is not None and not (run and tail):
+            if run and cur and n >= 1 and not after_scale and not (cur >= 20 and n < 10 and cur % 10 == 0):
+                flush()                       # two separate numbers in a row
+            cur += n
+            run, after_scale = True, False
+        elif sc and run:
+            after_scale = True
+            if sc == 100:
+                cur = (cur or 1) * 100
+            else:
+                total += (cur or 1) * sc
+                cur = 0.0
+            tail = rest or ""
+        elif tok == "and" and run:
+            continue
+        else:
+            flush()
+            out.append(part)
+            out.append(" ")
+    flush()
+    return re.sub(r"\s+([,.;!?।])", r"\1", "".join(out)).strip()
+
+
 # ── Built-in rules ───────────────────────────────────────────────────────────
 
 def _numbers(t):
@@ -286,7 +366,7 @@ def detect_type(t):
 def parse_builtin(text, L=None):
     L = L or _lists()
     raw = text.strip()
-    t = " " + raw.translate(_DEV_DIGITS).lower() + " "
+    t = " " + words_to_digits(raw.translate(_DEV_DIGITS).lower()) + " "
     typ = detect_type(t)
     emp, emp_score = match_person(raw, L["employees"])
     if (typ in (None, "expense") and emp and re.search(r"\b(paid|pay|gave)\b|तिरे|दिए", t)) or (typ is None and emp):
