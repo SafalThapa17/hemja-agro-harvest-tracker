@@ -2,7 +2,7 @@
 
 **Software that runs Hemja Agro, a cold-storage business in Nepal: bookkeeping you can do by talking to it in English or Nepali, sell-or-hold advice from market prices, cold-room monitoring, and season planning.**
 
-I run Hemja Agro Private Limited in Hemja, Kaski. We store seed potatoes and apples in five 200 MT cold chambers (1,000 MT in total), trade our own stock, and rent storage space to 700+ farmers a year. Until this app, the business ran on paper ledgers, memory and phone calls to Kalimati traders. This app is what I built to run it instead.
+I run Hemja Agro Private Limited in Hemja, Kaski. We store seed potatoes and apples in five 200 MT cold chambers (1,000 MT in total), trade our own stock, and rent storage space to 700+ farmers a year. 
 
 ![Dashboard with the daily brief](docs/screenshots/dashboard.png)
 
