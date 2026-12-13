@@ -1,0 +1,644 @@
+{% extends "base.html" %}
+{% block title %}Electricity — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-bolt"></i> Electricity Bills</div>
+    <div class="page-subtitle">Monthly bill tracking — units, cost &amp; year-over-year analytics</div>
+  </div>
+  <button class="btn-primary" onclick="openElecModal()">
+    <i class="ti ti-plus"></i> Add Bill
+  </button>
+</div>
+
+<!-- ── Stat Cards ──────────────────────────────────────────────────────────── -->
+<div class="stats-grid" style="margin-bottom:20px">
+
+  {% if stats.latest %}
+  <div class="stat-card stat-profit">
+    <div class="stat-label"><i class="ti ti-bolt"></i> Latest Bill</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(stats.latest.amount_npr) }}</div>
+    <div class="stat-sub">
+      {{ months_en[stats.latest.bs_month - 1] }} {{ stats.latest.bs_year }} BS
+      · {{ "{:,.1f}".format(stats.latest.units_kwh) }} kWh
+    </div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label"><i class="ti ti-trending-up"></i> Cost per Unit</div>
+    <div class="stat-value">
+      Rs. {{ "{:.2f}".format(stats.latest.rate_per_unit) if stats.latest.rate_per_unit else '—' }}
+    </div>
+    <div class="stat-sub">Rs. / kWh — latest bill</div>
+  </div>
+  {% endif %}
+
+  <div class="stat-card {% if stats.unpaid_count > 0 %}stat-loss{% endif %}">
+    <div class="stat-label"><i class="ti ti-alert-circle"></i> Unpaid Bills</div>
+    <div class="stat-value">{{ stats.unpaid_count }}</div>
+    <div class="stat-sub">
+      {% if stats.unpaid_total > 0 %}Rs. {{ "{:,.0f}".format(stats.unpaid_total) }} outstanding{% else %}All clear ✓{% endif %}
+    </div>
+  </div>
+
+  <div class="stat-card stat-profit">
+    <div class="stat-label"><i class="ti ti-calendar"></i> FY {{ stats.fy_label }} Total</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(stats.fy_total) }}</div>
+    <div class="stat-sub">{{ stats.fy_months }} months · {{ "{:,.1f}".format(stats.fy_units) }} kWh</div>
+  </div>
+
+</div>
+
+{% if not bills %}
+<!-- ── Empty state ── -->
+<div class="card" style="text-align:center;padding:40px">
+  <i class="ti ti-bolt" style="font-size:2.5rem;color:var(--text-muted)"></i>
+  <p style="color:var(--text-muted);margin:12px 0 8px;font-size:1rem">No electricity bills recorded yet.</p>
+  <p style="color:var(--text-muted);font-size:.85rem;margin-bottom:16px">
+    Add your first bill — or backfill historical data to unlock the charts and projections.
+  </p>
+  <button class="btn-primary" onclick="openElecModal()"><i class="ti ti-plus"></i> Add First Bill</button>
+</div>
+
+{% else %}
+
+<!-- ── 24-Month Trend Chart ───────────────────────────────────────────────── -->
+{% if chart_mo.labels|length >= 2 %}
+<div class="card" style="margin-bottom:20px">
+  <div class="card-title">24-Month Trend — Units Consumed &amp; Cost Rate</div>
+  <div style="font-size:.78rem;color:var(--text-muted);margin-bottom:10px">
+    Blue bars = kWh consumed (left axis) &nbsp;·&nbsp; Amber line = Rs./kWh rate (right axis)
+  </div>
+  <div style="position:relative;height:280px">
+    <canvas id="chart-trend"></canvas>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Year-over-Year Chart ──────────────────────────────────────────────── -->
+{% if chart_yoy.years|length >= 2 %}
+<div class="card" style="margin-bottom:20px">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+    <div>
+      <div class="card-title" style="margin-bottom:2px">Year-over-Year Comparison</div>
+      <div style="font-size:.78rem;color:var(--text-muted)">Same month, different BS years — spot seasonal patterns and annual trends</div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button id="btn-yoy-units"  class="btn-secondary btn-sm yoy-mode-btn active-mode" onclick="setYoyMode('units')">Units (kWh)</button>
+      <button id="btn-yoy-amount" class="btn-secondary btn-sm yoy-mode-btn"             onclick="setYoyMode('amount')">Amount (Rs.)</button>
+    </div>
+  </div>
+  <div style="position:relative;height:300px">
+    <canvas id="chart-yoy"></canvas>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── FY Averages + Projection ──────────────────────────────────────────── -->
+<div class="two-col" style="margin-bottom:20px">
+
+  <!-- FY Averages Table -->
+  <div class="card">
+    <div class="card-title">Fiscal Year Averages</div>
+    <div style="font-size:.78rem;color:var(--text-muted);margin-bottom:10px">
+      Nepal FY (Shrawan → Ashadh) · per-month averages
+    </div>
+    {% if fy_avgs %}
+    <table>
+      <thead>
+        <tr>
+          <th>Nepal FY</th>
+          <th style="text-align:right">Avg/mo (Rs.)</th>
+          <th style="text-align:right">Avg/mo (kWh)</th>
+          <th style="text-align:right">Rs./kWh</th>
+          <th style="text-align:right">Months</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for fy in fy_avgs %}
+        <tr {% if loop.first %}style="font-weight:700"{% endif %}>
+          <td>
+            {{ fy.fy_year }}/{{ (fy.fy_year + 1)|string|truncate(2, True, '') }}
+            {% if loop.first %}<span class="badge badge-gray" style="font-size:.7rem">current</span>{% endif %}
+          </td>
+          <td style="text-align:right">
+            Rs. {{ "{:,.0f}".format(fy.avg_amount) }}
+            {% if fy.pct_amount is defined %}
+              <span class="{{ 'text-loss' if fy.pct_amount > 0 else 'text-profit' }}" style="font-size:.72rem">
+                {{ '↑' if fy.pct_amount > 0 else '↓' }}{{ fy.pct_amount|abs }}%
+              </span>
+            {% endif %}
+          </td>
+          <td style="text-align:right">
+            {{ "{:,.1f}".format(fy.avg_units) }}
+            {% if fy.pct_units is defined %}
+              <span class="{{ 'text-loss' if fy.pct_units > 0 else 'text-profit' }}" style="font-size:.72rem">
+                {{ '↑' if fy.pct_units > 0 else '↓' }}{{ fy.pct_units|abs }}%
+              </span>
+            {% endif %}
+          </td>
+          <td style="text-align:right">{{ "{:.2f}".format(fy.avg_rate) if fy.avg_rate else '—' }}</td>
+          <td style="text-align:right;color:var(--text-muted)">{{ fy.months_count }}/12</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">Enter a few bills to see FY averages.</p>
+    {% endif %}
+  </div>
+
+  <!-- Projection Card -->
+  <div class="card">
+    <div class="card-title"><i class="ti ti-chart-dots-3"></i> FY {{ projection.fy_label }} Projection</div>
+
+    {% if projection.complete %}
+    <div style="text-align:center;padding:20px 0">
+      <i class="ti ti-circle-check" style="font-size:2rem;color:var(--green-dark)"></i>
+      <div style="font-weight:700;margin-top:8px">FY Complete!</div>
+      <div style="font-size:2rem;font-weight:800;color:var(--green-dark)">
+        Rs. {{ "{:,.0f}".format(projection.actual_amount) }}
+      </div>
+      <div style="color:var(--text-muted);font-size:.85rem">{{ projection.actual_units }} kWh total for the year</div>
+    </div>
+
+    {% elif projection.months_with_data == 0 %}
+    <div style="text-align:center;padding:20px;color:var(--text-muted)">
+      <i class="ti ti-chart-dots-3" style="font-size:2rem"></i>
+      <p style="margin-top:8px;font-size:.88rem">Add bills for this FY to see the projection.</p>
+    </div>
+
+    {% else %}
+    <!-- Actual so far -->
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+      <span style="font-size:.85rem;color:var(--text-muted)">Actual ({{ projection.months_with_data }} months)</span>
+      <span style="font-weight:700">Rs. {{ "{:,.0f}".format(projection.actual_amount) }}</span>
+    </div>
+    <div style="font-size:.78rem;color:var(--text-muted);margin-bottom:14px">
+      {{ projection.actual_units }} kWh so far
+    </div>
+
+    {% if projection.has_projection %}
+    <!-- Estimated remaining -->
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
+      <span style="font-size:.85rem;color:var(--text-muted)">
+        Estimated remaining ({{ projection.remaining_months }} month{{ 's' if projection.remaining_months != 1 }})
+      </span>
+      <span style="font-weight:600;color:var(--blue-dark,#1d4ed8)">
+        + Rs. {{ "{:,.0f}".format(projection.proj_remaining_amt) }}
+      </span>
+    </div>
+    <div style="font-size:.72rem;color:var(--text-muted);margin-bottom:16px">
+      Based on {{ projection.hist_years }}-year historical average for those months
+    </div>
+
+    <!-- Divider + Total -->
+    <div style="border-top:2px solid var(--border);padding-top:14px">
+      <div style="font-size:.8rem;color:var(--text-muted);margin-bottom:4px">Full year projection</div>
+      <div style="font-size:2rem;font-weight:800;color:var(--text)">
+        Rs. {{ "{:,.0f}".format(projection.total_proj_amount) }}
+      </div>
+      <div style="color:var(--text-muted);font-size:.82rem;margin-top:4px">
+        ~{{ projection.total_proj_units }} kWh projected
+      </div>
+    </div>
+
+    <!-- Confidence bar -->
+    {% set conf = [100, (projection.months_with_data / 12 * 100)|int]|min %}
+    <div style="margin-top:14px">
+      <div style="display:flex;justify-content:space-between;font-size:.72rem;color:var(--text-muted);margin-bottom:4px">
+        <span>Confidence</span><span>{{ conf }}%</span>
+      </div>
+      <div style="height:6px;background:var(--border);border-radius:4px">
+        <div style="height:100%;width:{{ conf }}%;background:{{ 'var(--green)' if conf >= 75 else ('var(--blue)' if conf >= 40 else 'var(--amber,#f59e0b)') }};border-radius:4px;transition:width .4s"></div>
+      </div>
+    </div>
+
+    {% else %}
+    <div style="color:var(--text-muted);font-size:.85rem">
+      Enter bills from previous years to enable the projection estimate.
+    </div>
+    {% endif %}
+    {% endif %}
+  </div>
+
+</div>
+
+<!-- ── Bills Table ───────────────────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">All Bills</div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Month (BS)</th>
+          <th style="text-align:right">Units (kWh)</th>
+          <th style="text-align:right">Amount (Rs.)</th>
+          <th style="text-align:right">Rate (Rs./kWh)</th>
+          <th>Due Date</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% set ns = namespace(prev_fy=None) %}
+        {% for b in bills %}
+        {% if b.fy_year != ns.prev_fy %}
+          <tr style="background:var(--bg)">
+            <td colspan="7" style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);padding:5px 12px">
+              Nepal FY {{ b.fy_year }}/{{ (b.fy_year + 1)|string|truncate(2, True, '') }}
+            </td>
+          </tr>
+          {% set ns.prev_fy = b.fy_year %}
+        {% endif %}
+        <tr>
+          <td><strong>{{ months_en[b.bs_month - 1] }} {{ b.bs_year }}</strong></td>
+          <td style="text-align:right">{{ "{:,.1f}".format(b.units_kwh) }}</td>
+          <td style="text-align:right"><strong>Rs. {{ "{:,.0f}".format(b.amount_npr) }}</strong></td>
+          <td style="text-align:right;color:var(--text-muted)">
+            {{ "{:.2f}".format(b.rate_per_unit) if b.rate_per_unit else '—' }}
+          </td>
+          <td style="color:var(--text-muted);font-size:.85rem">
+            {{ b.due_date or '—' }}
+          </td>
+          <td>
+            {% if b.paid %}
+              <span class="badge badge-green">Paid</span>
+              {% if b.paid_date %}
+              <span style="font-size:.72rem;color:var(--text-muted);display:block">{{ b.paid_date }}</span>
+              {% endif %}
+            {% else %}
+              <span class="badge badge-red">Unpaid</span>
+            {% endif %}
+          </td>
+          <td style="white-space:nowrap">
+            {% if not b.paid %}
+            <button class="btn-sm btn-secondary" onclick="markPaid({{ b.id }})">
+              <i class="ti ti-check"></i> Mark Paid
+            </button>
+            {% endif %}
+            <button class="btn-icon btn-danger btn-sm" onclick="deleteElecBill({{ b.id }})">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endif %}{# end if bills #}
+
+<!-- ── Add Bill Modal ────────────────────────────────────────────────────── -->
+<div class="modal hidden" id="modal-elec">
+  <div class="modal-header">
+    <h3><i class="ti ti-bolt"></i> Add Electricity Bill</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <div class="bill-upload" id="bill-upload">
+    <input type="file" id="bill-file" accept="application/pdf,image/jpeg,image/png" hidden onchange="readBill(this.files[0])" />
+    <button type="button" class="btn-secondary" id="bill-upload-btn" onclick="document.getElementById('bill-file').click()">
+      <i class="ti ti-file-upload"></i> Upload bill (PDF or photo)
+    </button>
+    <span class="bill-upload-hint" id="bill-upload-status">Claude reads the bill and fills in the form. You check it before saving.</span>
+  </div>
+  <div class="bill-warnings hidden" id="bill-warnings"></div>
+  <form id="form-elec" onsubmit="submitElec(event)">
+    <div class="form-row">
+      <div class="form-group">
+        <label>BS Year <span class="required">*</span></label>
+        <input type="number" name="bs_year" id="elec-year" min="2060" max="2090"
+               placeholder="e.g. 2083" required />
+      </div>
+      <div class="form-group">
+        <label>BS Month <span class="required">*</span></label>
+        <select name="bs_month" id="elec-month" required>
+          <option value="">— Select month —</option>
+          {% for i in range(1, 13) %}
+          <option value="{{ i }}">{{ i }}. {{ months_en[i-1] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Previous Reading (kWh)</label>
+        <input type="number" name="prev_reading" id="elec-prev" step="0.01" min="0"
+               placeholder="Optional — meter reading" oninput="calcElecUnits()" />
+      </div>
+      <div class="form-group">
+        <label>Current Reading (kWh)</label>
+        <input type="number" name="curr_reading" id="elec-curr" step="0.01" min="0"
+               placeholder="Optional — meter reading" oninput="calcElecUnits()" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Units Consumed (kWh) <span class="required">*</span></label>
+        <input type="number" name="units_kwh" id="elec-units" step="0.1" min="0.1"
+               placeholder="Auto-calculated or enter manually" required />
+        <small id="elec-units-hint" style="color:var(--text-muted)"></small>
+      </div>
+      <div class="form-group">
+        <label>Bill Amount (Rs.) <span class="required">*</span></label>
+        <input type="number" name="amount_npr" id="elec-amount" step="1" min="1"
+               placeholder="Total payable" required oninput="calcElecRate()" />
+        <small id="elec-rate-hint" style="color:var(--blue-dark,#1d4ed8);font-weight:600"></small>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Due Date</label>
+        <input type="date" name="due_date" id="elec-due" />
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <input type="text" name="notes" placeholder="e.g. cold storage running all month" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Save Bill</button>
+    </div>
+  </form>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+// ── Chart data from Python ────────────────────────────────────────────────────
+const ELEC_MO  = {{ chart_mo  | tojson }};
+const ELEC_YOY = {{ chart_yoy | tojson }};
+
+// ── 24-Month Trend Chart ──────────────────────────────────────────────────────
+{% if chart_mo.labels|length >= 2 %}
+(function() {
+  const ctx = document.getElementById('chart-trend').getContext('2d');
+  new Chart(ctx, {
+    data: {
+      labels: ELEC_MO.labels,
+      datasets: [
+        {
+          type: 'bar',
+          label: 'Units (kWh)',
+          data: ELEC_MO.units,
+          backgroundColor: 'rgba(59,130,246,0.75)',
+          borderColor: '#3b82f6',
+          borderWidth: 1,
+          yAxisID: 'y',
+          order: 2,
+        },
+        {
+          type: 'line',
+          label: 'Rate (Rs./kWh)',
+          data: ELEC_MO.rates,
+          borderColor: '#f59e0b',
+          backgroundColor: 'rgba(245,158,11,0.1)',
+          borderWidth: 2.5,
+          pointRadius: 3,
+          tension: 0.3,
+          fill: false,
+          yAxisID: 'y2',
+          order: 1,
+          spanGaps: true,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const ds = ctx.dataset.label;
+              const v  = ctx.raw;
+              if (v === null || v === undefined) return null;
+              return ds.includes('Rate')
+                ? `${ds}: Rs. ${v.toFixed(2)}/kWh`
+                : `${ds}: ${v.toLocaleString('en-IN')} kWh`;
+            }
+          }
+        }
+      },
+      scales: {
+        y:  { position: 'left',  title: { display: true, text: 'kWh' },
+               ticks: { callback: v => v.toLocaleString('en-IN') } },
+        y2: { position: 'right', title: { display: true, text: 'Rs./kWh' },
+               grid: { drawOnChartArea: false },
+               ticks: { callback: v => 'Rs. ' + v.toFixed(2) } },
+      }
+    }
+  });
+})();
+{% endif %}
+
+// ── YOY Chart ─────────────────────────────────────────────────────────────────
+{% if chart_yoy.years|length >= 2 %}
+let yoyChart = null;
+let yoyMode  = 'units';
+
+function buildYoyChart(mode) {
+  const ctx = document.getElementById('chart-yoy').getContext('2d');
+  if (yoyChart) yoyChart.destroy();
+
+  const datasets = mode === 'units' ? ELEC_YOY.datasets_units : ELEC_YOY.datasets_amount;
+  const yLabel   = mode === 'units' ? 'kWh' : 'Rs.';
+
+  yoyChart = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: ELEC_YOY.labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top' } },
+      scales: {
+        x: { },
+        y: {
+          title: { display: true, text: yLabel },
+          ticks: { callback: v => mode === 'amount'
+            ? 'Rs. ' + v.toLocaleString('en-IN')
+            : v.toLocaleString('en-IN') + ' kWh'
+          }
+        }
+      }
+    }
+  });
+}
+
+function setYoyMode(mode) {
+  yoyMode = mode;
+  document.querySelectorAll('.yoy-mode-btn').forEach(b => b.classList.remove('active-mode'));
+  document.getElementById(mode === 'units' ? 'btn-yoy-units' : 'btn-yoy-amount').classList.add('active-mode');
+  buildYoyChart(mode);
+}
+
+buildYoyChart('units');
+{% endif %}
+
+// ── Add Bill modal ────────────────────────────────────────────────────────────
+document.getElementById('form-elec').addEventListener('input', e => e.target.classList.remove('ai-filled'));
+
+function openElecModal() {
+  clearAiFill();
+  document.getElementById('modal-overlay').classList.remove('hidden');
+  document.getElementById('modal-elec').classList.remove('hidden');
+  // Pre-select latest BS year
+  const yr = document.getElementById('elec-year');
+  if (!yr.value) yr.value = {{ projection.fy_year + 1 }};
+  if (USE_BS_CALENDAR && typeof BsPicker !== 'undefined')
+    BsPicker.attach(document.getElementById('elec-due'));
+  document.getElementById('elec-due').dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+// ── Read bill with Claude ─────────────────────────────────────────────────────
+function clearAiFill() {
+  document.querySelectorAll('#form-elec .ai-filled').forEach(el => el.classList.remove('ai-filled'));
+  const w = document.getElementById('bill-warnings');
+  w.classList.add('hidden');
+  w.innerHTML = '';
+  document.getElementById('bill-upload-status').textContent =
+    'Claude reads the bill and fills in the form. You check it before saving.';
+}
+
+function aiFill(id, value) {
+  if (value === null || value === undefined) return;
+  const el = document.getElementById(id);
+  el.value = value;
+  el.classList.add('ai-filled');
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+async function readBill(file) {
+  if (!file) return;
+  const btn    = document.getElementById('bill-upload-btn');
+  const status = document.getElementById('bill-upload-status');
+  clearAiFill();
+  document.getElementById('form-elec').reset();
+  document.getElementById('elec-due').dispatchEvent(new Event('change', { bubbles: true }));
+  btn.disabled = true;
+  status.textContent = `Reading ${file.name}…`;
+
+  const body = new FormData();
+  body.append('bill', file);
+  try {
+    const res = await fetch('/electricity/read-bill', { method: 'POST', body });
+    const j   = await res.json();
+    if (!j.success) { status.textContent = '✗ ' + j.message; return; }
+    const b = j.bill;
+
+    aiFill('elec-year',  b.bs_year);
+    aiFill('elec-month', b.bs_month);
+    aiFill('elec-prev',  b.prev_reading);
+    aiFill('elec-curr',  b.curr_reading);
+    aiFill('elec-units', b.units_kwh);
+    aiFill('elec-amount', b.amount_npr);
+    if (b.due_date) {
+      const d = b.due_date;
+      const iso = d.calendar === 'BS'
+        ? NepaliCal.bsToAD(d.year, d.month, d.day)
+        : `${d.year}-${String(d.month).padStart(2,'0')}-${String(d.day).padStart(2,'0')}`;
+      aiFill('elec-due', iso);
+    }
+    calcElecRate();
+
+    const missing = [['elec-year','BS year'],['elec-month','month'],['elec-units','units'],['elec-amount','amount']]
+      .filter(([id]) => !document.getElementById(id).value).map(([, label]) => label);
+    const notes = [...b.warnings];
+    if (missing.length) notes.unshift(`Couldn't find: ${missing.join(', ')} — please fill in.`);
+    if (notes.length) {
+      const w = document.getElementById('bill-warnings');
+      w.innerHTML = '<strong>Check before saving:</strong><ul>' +
+        notes.map(n => `<li>${n.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}</li>`).join('') + '</ul>';
+      w.classList.remove('hidden');
+    }
+    status.textContent = '✓ Filled from bill — highlighted fields came from Claude. Check them, then Save.';
+  } catch (err) {
+    status.textContent = '✗ Could not read the bill. Is the app still running?';
+  } finally {
+    btn.disabled = false;
+    document.getElementById('bill-file').value = '';
+  }
+}
+
+function calcElecUnits() {
+  const prev  = parseFloat(document.getElementById('elec-prev').value)  || 0;
+  const curr  = parseFloat(document.getElementById('elec-curr').value)  || 0;
+  const hint  = document.getElementById('elec-units-hint');
+  const units = document.getElementById('elec-units');
+  if (prev > 0 && curr > prev) {
+    const diff = (curr - prev).toFixed(1);
+    units.value = diff;
+    hint.textContent = `Auto-calculated: ${diff} kWh`;
+    calcElecRate();
+  } else if (prev > 0 && curr > 0 && curr <= prev) {
+    hint.textContent = 'Current reading must be greater than previous';
+    hint.style.color = 'var(--red-dark,#b91c1c)';
+  } else {
+    hint.textContent = '';
+    hint.style.color = 'var(--text-muted)';
+  }
+}
+
+function calcElecRate() {
+  const units  = parseFloat(document.getElementById('elec-units').value)  || 0;
+  const amount = parseFloat(document.getElementById('elec-amount').value) || 0;
+  const hint   = document.getElementById('elec-rate-hint');
+  if (units > 0 && amount > 0) {
+    hint.textContent = `Rs. ${(amount / units).toFixed(2)} / kWh`;
+  } else {
+    hint.textContent = '';
+  }
+}
+
+async function submitElec(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  const res  = await fetch('/electricity/add', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  const j = await res.json();
+  if (j.success) {
+    showToast('✓ ' + j.message);
+    closeAllModals();
+    e.target.reset();
+    clearAiFill();
+    document.getElementById('elec-units-hint').textContent = '';
+    document.getElementById('elec-rate-hint').textContent  = '';
+    setTimeout(() => location.reload(), 700);
+  } else {
+    showToast('✗ ' + j.message, 'error');
+  }
+}
+
+// ── Mark paid ─────────────────────────────────────────────────────────────────
+async function markPaid(id) {
+  const paid_date = prompt('Paid on date? (leave blank for today)', new Date().toISOString().split('T')[0]);
+  if (paid_date === null) return;  // cancelled
+  const res = await fetch(`/electricity/mark-paid/${id}`, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ paid_date: paid_date || new Date().toISOString().split('T')[0] })
+  });
+  const j = await res.json();
+  if (j.success) { showToast('✓ Marked as paid'); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+
+// ── Delete ────────────────────────────────────────────────────────────────────
+async function deleteElecBill(id) {
+  if (!confirm('Delete this electricity bill?')) return;
+  const res = await fetch(`/electricity/delete/${id}`, { method: 'POST' });
+  const j   = await res.json();
+  if (j.success) { showToast('✓ Deleted'); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Loss Tracking — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-trending-down"></i> Loss Tracking</div>
+    <div class="page-subtitle">Track product loss at every stage</div>
+  </div>
+  <button class="btn-primary" onclick="openModal('modal-loss')">
+    <i class="ti ti-plus"></i> Record Loss
+  </button>
+</div>
+
+<!-- Summary by Stage -->
+{% if summary %}
+<div class="stats-grid" style="margin-bottom:20px">
+  {% for row in summary %}
+  <div class="stat-card stat-loss">
+    <div class="stat-label"><i class="ti ti-alert-triangle"></i>
+      {% if row.loss_stage == 'storage' %}During Storage
+      {% elif row.loss_stage == 'processing' %}During Processing
+      {% else %}End of Sale{% endif %}
+    </div>
+    <div class="stat-value">{{ row.kg_lost }} kg</div>
+    <div class="stat-sub">Rs. {{ "{:,.0f}".format(row.value_lost or 0) }} value lost</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Filters -->
+<div class="filter-bar">
+  <form method="get" style="display:contents">
+    <div class="form-group">
+      <label>Product</label>
+      <select name="product_id" onchange="this.form.submit()">
+        <option value="">All products</option>
+        {% for p in products %}
+        <option value="{{ p.id }}" {% if filters.product_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>From</label>
+      <input type="date" name="start_date" value="{{ filters.start_date or '' }}" onchange="this.form.submit()" />
+    </div>
+    <div class="form-group">
+      <label>To</label>
+      <input type="date" name="end_date" value="{{ filters.end_date or '' }}" onchange="this.form.submit()" />
+    </div>
+  </form>
+</div>
+
+<!-- Table -->
+<div class="card">
+  {% if losses %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Product</th>
+          <th>Qty Lost (kg)</th>
+          <th>Stage</th>
+          <th>Reason</th>
+          <th>Value Lost</th>
+          <th>Notes</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in losses %}
+        <tr>
+          <td>{{ l.date }}</td>
+          <td><strong>{{ l.product_name }}</strong></td>
+          <td class="text-loss"><strong>{{ l.quantity_lost_kg }} kg</strong></td>
+          <td>
+            {% if l.loss_stage == 'storage' %}<span class="badge badge-amber">Storage</span>
+            {% elif l.loss_stage == 'processing' %}<span class="badge badge-blue">Processing</span>
+            {% else %}<span class="badge badge-red">End of Sale</span>{% endif %}
+          </td>
+          <td>{{ l.loss_reason }}</td>
+          <td class="text-loss">Rs. {{ "{:,.0f}".format(l.estimated_value_npr or 0) }}</td>
+          <td class="text-muted">{{ l.notes or '—' }}</td>
+          <td>
+            <button class="btn-icon btn-danger btn-sm" title="Delete loss record"
+                    onclick="deleteLoss({{ l.id }}, '{{ l.product_name }}', {{ l.quantity_lost_kg }})">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-trending-down"></i>
+    <p>No losses recorded. Good news — that means no waste tracked yet!</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+async function deleteLoss(id, product, qty) {
+  if (!confirm(`Delete loss record of ${qty} kg ${product}?\n\nThe quantity will be added back to stock.`)) return;
+  const res = await fetch(`/loss/delete/${id}`, { method: 'POST' });
+  const j = await res.json();
+  if (j.success) { showToast('✓ ' + j.message); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}

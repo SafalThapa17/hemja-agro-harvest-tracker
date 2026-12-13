@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">
+      <i class="ti ti-home"></i>
+      {{ settings.get('business_name', 'Harvest Tracker') }}
+    </div>
+    <div class="page-subtitle">Business overview — <span data-iso="{{ now_iso }}">{{ now }}</span></div>
+  </div>
+</div>
+
+<!-- ── Today's brief ───────────────────────────────────────────── -->
+{% set lv = {'now': ('Act now', 'brief-now'), 'today': ('Today', 'brief-today'), 'week': ('This week', 'brief-week'), 'ok': ('All good', 'brief-ok')} %}
+<div class="card brief-card">
+  <div class="brief-head">
+    <div>
+      <div class="card-title" style="margin-bottom:2px"><i class="ti ti-list-check"></i> What to do today</div>
+      <div class="muted" style="font-size:.78rem">
+        {% if brief.counts.now %}<strong class="disagree">{{ brief.counts.now }} urgent</strong> · {% endif %}
+        {{ brief.counts.today }} for today · {{ brief.counts.week }} this week ·
+        from cold rooms, price forecast, money owed, bills and cash · updated {{ brief.generated }}
+      </div>
+    </div>
+  </div>
+  {% if not brief['items'] %}
+    <p class="muted" style="margin:10px 0 0">Nothing needs attention right now.</p>
+  {% endif %}
+  {% set ns = namespace(last=None) %}
+  {% for it in brief['items'] %}
+    {% if it.level != ns.last %}<div class="brief-group {{ lv[it.level][1] }}">{{ lv[it.level][0] }}</div>{% set ns.last = it.level %}{% endif %}
+    <div class="brief-item {{ lv[it.level][1] }}">
+      <i class="ti {{ it.icon }}"></i>
+      <div class="brief-text">
+        <div class="brief-title">{{ it.title }}</div>
+        {% if it.detail %}<div class="brief-detail">{{ it.detail }}</div>{% endif %}
+      </div>
+      {% if it.link %}<a class="brief-link" href="{{ it.link }}">{{ it.link_label }} →</a>{% endif %}
+    </div>
+  {% endfor %}
+  {% if brief.problems %}<div class="muted" style="font-size:.72rem;margin-top:6px">Some sources could not be checked: {{ brief.problems|join('; ') }}</div>{% endif %}
+</div>
+
+<!-- ── Stat Cards ──────────────────────────────────────────────── -->
+<div class="stats-grid">
+  <div class="stat-card stat-profit">
+    <div class="stat-label"><i class="ti ti-trending-up"></i> Income This Month</div>
+    <div class="stat-value" id="stat-income">Rs. {{ "{:,.0f}".format(stats.income) }}</div>
+    <div class="stat-sub">Sales revenue</div>
+  </div>
+
+  <div class="stat-card {% if stats.net_profit >= 0 %}stat-profit{% else %}stat-loss{% endif %}">
+    <div class="stat-label"><i class="ti ti-wallet"></i> Net Profit</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(stats.net_profit) }}</div>
+    <div class="stat-sub">Income minus all costs</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-label"><i class="ti ti-receipt"></i> Expenses This Month</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(stats.expenses) }}</div>
+    <div class="stat-sub">Purchases + wages + other</div>
+  </div>
+
+  <div class="stat-card stat-profit">
+    <div class="stat-label"><i class="ti ti-building-warehouse"></i> Rent Collected</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(stats.rent_collected) }}</div>
+    <div class="stat-sub">Storage rent this month</div>
+  </div>
+
+  {% if stats.outstanding_rent > 0 %}
+  <div class="stat-card stat-loss">
+    <div class="stat-label"><i class="ti ti-alert-triangle"></i> Outstanding Rent</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(stats.outstanding_rent) }}</div>
+    <div class="stat-sub">Owed to you — collect ASAP</div>
+  </div>
+  {% endif %}
+
+  {% if stats.total_receivables > 0 %}
+  <div class="stat-card stat-warn">
+    <div class="stat-label"><i class="ti ti-clock-dollar"></i> Credit Receivables</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(stats.total_receivables) }}</div>
+    <div class="stat-sub"><a href="{{ url_for('sales.index') }}" style="color:inherit">View &amp; collect →</a></div>
+  </div>
+  {% endif %}
+
+  <div class="stat-card">
+    <div class="stat-label"><i class="ti ti-stack-2"></i> Sacks in Storage</div>
+    <div class="stat-value">{{ stats.total_sacks }}</div>
+    <div class="stat-sub">Active storage records</div>
+  </div>
+
+  {% if low_stock %}
+  <div class="stat-card stat-warn">
+    <div class="stat-label"><i class="ti ti-alert-circle"></i> Low Stock</div>
+    <div class="stat-value">{{ low_stock|length }}</div>
+    <div class="stat-sub">
+      {% for p in low_stock[:3] %}{{ p.name }}{% if not loop.last %}, {% endif %}{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── Fixed Cost Coverage ─────────────────────────────────────── -->
+{% set t = target_status %}
+{% if t.target_set %}
+<div class="card coverage-card {% if t.covered %}coverage-done{% endif %}" style="margin-bottom:20px">
+
+  <!-- Header -->
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
+    <div>
+      <div class="card-title" style="margin-bottom:2px">
+        {% if t.covered %}
+          <i class="ti ti-circle-check" style="color:var(--green-dark)"></i>
+        {% else %}
+          <i class="ti ti-target"></i>
+        {% endif %}
+        Fixed Cost Coverage — <span data-iso="{{ t.month_iso }}">{{ t.month_name }}</span>
+      </div>
+      <div style="font-size:.82rem;color:var(--text-muted)">
+        Sales &amp; storage rent vs. monthly obligations
+      </div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:.78rem;color:var(--text-muted);margin-bottom:2px">Monthly target</div>
+      <div style="font-size:1.5rem;font-weight:800;color:var(--text)">Rs. {{ "{:,.0f}".format(t.target) }}</div>
+    </div>
+  </div>
+
+  <!-- Stacked progress bar -->
+  <div style="margin:16px 0 6px">
+    <div style="display:flex;justify-content:space-between;font-size:.8rem;color:var(--text-muted);margin-bottom:6px">
+      <span>Rs. 0</span>
+      <span style="font-weight:700;font-size:.9rem;color:{% if t.covered %}var(--green-dark){% else %}var(--text){% endif %}">
+        {{ t.pct }}% covered
+      </span>
+      <span>Rs. {{ "{:,.0f}".format(t.target) }}</span>
+    </div>
+    <div class="coverage-bar">
+      <div class="coverage-seg coverage-sales"
+           style="width:{{ t.sales_pct }}%"
+           title="Sales: Rs. {{ '{:,.0f}'.format(t.sales) }}"></div>
+      <div class="coverage-seg coverage-rent"
+           style="width:{{ t.rent_pct }}%"
+           title="Storage rent: Rs. {{ '{:,.0f}'.format(t.rent) }}"></div>
+    </div>
+    <div style="display:flex;gap:16px;margin-top:6px;font-size:.78rem;color:var(--text-muted)">
+      <span><span class="legend-dot" style="background:var(--blue)"></span>Sales</span>
+      <span><span class="legend-dot" style="background:var(--green)"></span>Storage Rent</span>
+      <span><span class="legend-dot" style="background:var(--border-strong,#d1d5db)"></span>Remaining</span>
+    </div>
+  </div>
+
+  <!-- Numbers row -->
+  <div class="coverage-numbers">
+    <!-- Income breakdown -->
+    <div class="coverage-col">
+      <div class="coverage-col-title">Income so far</div>
+      <div class="coverage-big {% if t.covered %}text-profit{% endif %}">
+        Rs. {{ "{:,.0f}".format(t.income) }}
+      </div>
+      <div style="font-size:.8rem;color:var(--text-muted);margin-top:4px">
+        <div>└ Sales &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Rs. {{ "{:,.0f}".format(t.sales) }}</div>
+        <div>└ Storage rent  Rs. {{ "{:,.0f}".format(t.rent) }}</div>
+      </div>
+    </div>
+
+    <!-- Obligations breakdown -->
+    <div class="coverage-col">
+      <div class="coverage-col-title">Monthly obligations</div>
+      <div class="coverage-big">Rs. {{ "{:,.0f}".format(t.target) }}</div>
+      <div style="font-size:.8rem;color:var(--text-muted);margin-top:4px">
+        {% if t.loan_emi > 0 %}
+        <div>└ Loan EMI &nbsp;&nbsp;&nbsp; Rs. {{ "{:,.0f}".format(t.loan_emi) }}</div>
+        {% endif %}
+        {% if t.monthly_salaries > 0 %}
+        <div>└ Salaries ({{ t.num_monthly_emps }}) Rs. {{ "{:,.0f}".format(t.monthly_salaries) }}</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="coverage-col">
+      {% if t.covered %}
+        <div class="coverage-col-title" style="color:var(--green-dark)">✅ All covered!</div>
+        <div class="coverage-big text-profit">+Rs. {{ "{:,.0f}".format(t.surplus) }}</div>
+        <div style="font-size:.8rem;color:var(--text-muted);margin-top:4px">
+          Surplus after obligations
+        </div>
+      {% else %}
+        <div class="coverage-col-title">Still needed</div>
+        <div class="coverage-big text-loss">Rs. {{ "{:,.0f}".format(t.remaining) }}</div>
+        <div style="font-size:.8rem;color:var(--text-muted);margin-top:4px">
+          {% if t.days_remaining > 0 %}
+            {{ t.days_remaining }} days left &nbsp;·&nbsp;
+            Rs. {{ "{:,.0f}".format(t.daily_needed) }}/day needed
+          {% else %}
+            Month ends today
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% elif not t.target_set %}
+{# Subtle prompt only when no target set at all — no monthly employees and no loan EMI #}
+<div class="card" style="margin-bottom:20px;border:2px dashed var(--border);background:transparent;text-align:center;padding:18px">
+  <i class="ti ti-target" style="font-size:1.4rem;color:var(--text-muted)"></i>
+  <p style="margin:6px 0 10px;color:var(--text-muted);font-size:.88rem">
+    No monthly target set — add your bank loan EMI in
+    <a href="{{ url_for('settings.index') }}" style="color:var(--blue-dark)">Settings</a>
+    or mark employees as Monthly in
+    <a href="{{ url_for('employees.index') }}" style="color:var(--blue-dark)">Employees</a>
+    to track coverage.
+  </p>
+</div>
+{% endif %}
+
+<!-- ── Charts ──────────────────────────────────────────────────── -->
+<div class="charts-grid">
+  <div class="chart-card">
+    <div class="card-title">Cash Flow — Last 6 Months</div>
+    <canvas id="chart-cashflow"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="card-title">Top Products by Revenue</div>
+    <canvas id="chart-top-products"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="card-title">Loss by Product (this month)</div>
+    <canvas id="chart-loss"></canvas>
+  </div>
+</div>
+
+<!-- ── Recent Activity ─────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">Recent Activity</div>
+  {% if recent %}
+  <div class="activity-list">
+    {% for item in recent %}
+    <div class="activity-item">
+      <div class="activity-icon type-{{ item.type }}">
+        {% if item.type == 'purchase' %}<i class="ti ti-shopping-cart"></i>
+        {% elif item.type == 'sale' %}<i class="ti ti-currency-rupee"></i>
+        {% else %}<i class="ti ti-receipt"></i>{% endif %}
+      </div>
+      <div class="activity-body">
+        <div class="activity-title">
+          {% if item.type == 'purchase' %}
+            Bought {{ item.quantity_kg }}kg {{ item.product_name }} from {{ item.party_name }}
+          {% elif item.type == 'sale' %}
+            Sold {{ item.quantity_kg }}kg {{ item.product_name }} to {{ item.party_name }}
+          {% else %}
+            {{ item.product_name }}: {{ item.party_name }}
+          {% endif %}
+        </div>
+        <div class="activity-sub">{{ item.date }}</div>
+      </div>
+      <div class="activity-amount {% if item.type == 'sale' %}text-profit{% elif item.type == 'expense' %}text-loss{% endif %}">
+        Rs. {{ "{:,.0f}".format(item.amount) }}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-database-off"></i>
+    <p>No activity yet. Use the Quick Entry bar above to record your first transaction.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  initDropdowns(
+    {{ products|tojson }},
+    {{ suppliers|tojson }},
+    {{ customers|tojson }},
+    {{ employees|tojson }},
+    {{ active_storage|tojson }}
+  );
+  initDashboardCharts();
+</script>
+{% endblock %}

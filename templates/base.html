@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Harvest Tracker{% endblock %}</title>
+
+  <!-- Tabler Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- App styles -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════ SIDEBAR -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <i class="ti ti-plant-2"></i>
+    <span class="logo-text">Harvest Tracker</span>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a href="{{ url_for('dashboard.index') }}"
+       class="nav-item {% if request.endpoint == 'dashboard.index' %}active{% endif %}">
+      <i class="ti ti-home"></i><span>Dashboard</span>
+    </a>
+
+    <a href="{{ url_for('inventory.index') }}"
+       class="nav-item {% if request.blueprint == 'inventory' %}active{% endif %}">
+      <i class="ti ti-package"></i><span>Inventory</span>
+    </a>
+
+    <a href="{{ url_for('purchases.index') }}"
+       class="nav-item {% if request.blueprint == 'purchases' %}active{% endif %}">
+      <i class="ti ti-shopping-cart"></i><span>Purchases</span>
+    </a>
+
+    <a href="{{ url_for('sales.index') }}"
+       class="nav-item {% if request.blueprint == 'sales' %}active{% endif %}">
+      <i class="ti ti-currency-rupee"></i><span>Sales</span>
+    </a>
+
+    <a href="{{ url_for('expenses.index') }}"
+       class="nav-item {% if request.blueprint == 'expenses' %}active{% endif %}">
+      <i class="ti ti-receipt"></i><span>Expenses</span>
+    </a>
+
+    <a href="{{ url_for('electricity.index') }}"
+       class="nav-item {% if request.blueprint == 'electricity' %}active{% endif %}">
+      <i class="ti ti-bolt"></i><span>Electricity</span>
+    </a>
+
+    <a href="{{ url_for('assistant.index') }}"
+       class="nav-item {% if request.blueprint == 'assistant' %}active{% endif %}">
+      <i class="ti ti-sparkles"></i><span>Ask</span>
+    </a>
+    <a href="{{ url_for('prices.index') }}"
+       class="nav-item {% if request.blueprint == 'prices' %}active{% endif %}">
+      <i class="ti ti-chart-line"></i><span>When to Sell</span>
+    </a>
+
+    <a href="{{ url_for('monitor.index') }}"
+       class="nav-item {% if request.blueprint == 'monitor' %}active{% endif %}">
+      <i class="ti ti-temperature-snow"></i><span>Cold Rooms</span>
+    </a>
+
+    <a href="{{ url_for('planner.index') }}"
+       class="nav-item {% if request.blueprint == 'planner' %}active{% endif %}">
+      <i class="ti ti-calendar-stats"></i><span>Season Planner</span>
+    </a>
+    <a href="{{ url_for('employees.index') }}"
+       class="nav-item {% if request.blueprint == 'employees' %}active{% endif %}">
+      <i class="ti ti-users"></i><span>Employees</span>
+    </a>
+
+    <a href="{{ url_for('loss.index') }}"
+       class="nav-item {% if request.blueprint == 'loss' %}active{% endif %}">
+      <i class="ti ti-trending-down"></i><span>Loss Tracking</span>
+    </a>
+
+    <div class="nav-group">
+      <a href="{{ url_for('storage.index') }}"
+         class="nav-item {% if request.blueprint == 'storage' %}active{% endif %}">
+        <i class="ti ti-building-warehouse"></i><span>Storage Rent</span>
+      </a>
+      <div class="nav-sub">
+        <a href="{{ url_for('storage.index') }}"
+           class="nav-sub-item">Active Storage</a>
+        <a href="{{ url_for('storage.outstanding') }}"
+           class="nav-sub-item">Outstanding Rent</a>
+      </div>
+    </div>
+
+    <a href="{{ url_for('reports.index') }}"
+       class="nav-item {% if request.blueprint == 'reports' %}active{% endif %}">
+      <i class="ti ti-chart-bar"></i><span>Reports</span>
+    </a>
+
+    <a href="{{ url_for('settings.index') }}"
+       class="nav-item {% if request.blueprint == 'settings' %}active{% endif %}">
+      <i class="ti ti-settings"></i><span>Settings</span>
+    </a>
+  </nav>
+</aside>
+
+<!-- ══════════════════════════════════════════════════════ MAIN -->
+<div class="main-wrapper">
+
+  <!-- Quick Entry Bar -->
+  <div class="quick-bar">
+    <button class="btn-quick btn-tell" onclick="openTell()" title="Type or say what happened (shortcut: /)">
+      <i class="ti ti-microphone"></i> Just tell it
+    </button>
+    <span class="quick-bar-label">Quick Entry:</span>
+    <button class="btn-quick" onclick="openModal('modal-purchase')">
+      <i class="ti ti-plus"></i> Purchase
+    </button>
+    <button class="btn-quick" onclick="openModal('modal-sale')">
+      <i class="ti ti-plus"></i> Sale
+    </button>
+    <button class="btn-quick" onclick="openModal('modal-expense')">
+      <i class="ti ti-plus"></i> Expense
+    </button>
+    <button class="btn-quick" onclick="openModal('modal-loss')">
+      <i class="ti ti-plus"></i> Loss
+    </button>
+    <button class="btn-quick" onclick="openModal('modal-wage')">
+      <i class="ti ti-plus"></i> Wage
+    </button>
+    <button class="btn-quick" onclick="openModal('modal-intake')">
+      <i class="ti ti-plus"></i> Storage Intake
+    </button>
+    <button class="btn-quick" onclick="openModal('modal-withdrawal')">
+      <i class="ti ti-plus"></i> Withdrawal
+    </button>
+    <button class="sidebar-toggle" onclick="toggleSidebar()">
+      <i class="ti ti-menu-2"></i>
+    </button>
+  </div>
+
+  <!-- Page content -->
+  <main class="page-content">
+    {% if demo_mode %}
+    <div class="demo-strip"><i class="ti ti-flask"></i> <strong>Demo data</strong> — sample records for presentations, not real business figures.
+      Restart the app without <code>HARVEST_DB=demo</code> to see your real records.</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ TOAST -->
+<div id="toast" class="toast hidden"></div>
+
+<!-- ══════════════════════════════════════════════════════ MODAL OVERLAY -->
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeAllModals()"></div>
+
+<!-- ── PURCHASE MODAL ────────────────────────────────────────── -->
+<div class="modal hidden" id="modal-purchase">
+  <div class="modal-header">
+    <h3><i class="ti ti-shopping-cart"></i> Record Purchase</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-purchase" onsubmit="submitPurchase(event)">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Supplier</label>
+        <div class="input-with-add">
+          <select name="supplier_id" id="purchase-supplier">
+            <option value="">— Select supplier —</option>
+          </select>
+          <button type="button" class="btn-inline-add" onclick="quickAddSupplier()">+ New</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Product <span class="required">*</span></label>
+        <select name="product_id" id="purchase-product" required>
+          <option value="">— Select product —</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Quantity (kg) <span class="required">*</span></label>
+        <input type="number" name="quantity_kg" id="purchase-qty" step="0.01" min="0.01" required
+               oninput="calcPurchaseTotal()" />
+      </div>
+      <div class="form-group">
+        <label>Price per kg (Rs.) <span class="required">*</span></label>
+        <input type="number" name="price_per_kg" id="purchase-price" step="0.01" min="0" required
+               oninput="calcPurchaseTotal()" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Total Cost</label>
+        <input type="text" id="purchase-total" readonly class="readonly-field" placeholder="Auto-calculated" />
+      </div>
+      <div class="form-group">
+        <label>Payment Method</label>
+        <select name="payment_method">
+          <option value="cash">Cash</option>
+          <option value="bank">Bank Transfer</option>
+          <option value="credit">Credit</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" name="date" id="purchase-date" />
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <input type="text" name="notes" placeholder="Optional" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Save Purchase</button>
+    </div>
+  </form>
+</div>
+
+<!-- ── SALE MODAL ────────────────────────────────────────────── -->
+<div class="modal hidden" id="modal-sale">
+  <div class="modal-header">
+    <h3><i class="ti ti-currency-rupee"></i> Record Sale</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-sale" onsubmit="submitSale(event)">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Customer</label>
+        <div class="input-with-add">
+          <select name="customer_id" id="sale-customer">
+            <option value="">— Select customer —</option>
+          </select>
+          <button type="button" class="btn-inline-add" onclick="quickAddCustomer('sale')">+ New</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Product <span class="required">*</span></label>
+        <select name="product_id" id="sale-product" required>
+          <option value="">— Select product —</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Quantity (kg) <span class="required">*</span></label>
+        <input type="number" name="quantity_kg" id="sale-qty" step="0.01" min="0.01" required
+               oninput="calcSaleTotal()" />
+      </div>
+      <div class="form-group">
+        <label>Price per kg (Rs.) <span class="required">*</span></label>
+        <input type="number" name="price_per_kg" id="sale-price" step="0.01" min="0" required
+               oninput="calcSaleTotal()" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Total Revenue</label>
+        <input type="text" id="sale-total" readonly class="readonly-field" placeholder="Auto-calculated" />
+      </div>
+      <div class="form-group">
+        <label>Payment Method</label>
+        <select name="payment_method">
+          <option value="cash">Cash</option>
+          <option value="bank">Bank Transfer</option>
+          <option value="credit">Credit</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" name="date" id="sale-date" />
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <input type="text" name="notes" placeholder="Optional" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Save Sale</button>
+    </div>
+  </form>
+</div>
+
+<!-- ── EXPENSE MODAL ─────────────────────────────────────────── -->
+<div class="modal hidden" id="modal-expense">
+  <div class="modal-header">
+    <h3><i class="ti ti-receipt"></i> Record Expense</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-expense" onsubmit="submitExpense(event)">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Category <span class="required">*</span></label>
+        <select name="category" required>
+          <option value="">— Select —</option>
+          <option>Transport</option>
+          <option>Storage Rental</option>
+          <option>Processing</option>
+          <option>Packaging</option>
+          <option>Utilities</option>
+          <option>Maintenance</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Amount (Rs.) <span class="required">*</span></label>
+        <input type="number" name="amount_npr" step="0.01" min="0.01" required />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Description</label>
+        <input type="text" name="description" placeholder="What was this for?" />
+      </div>
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" name="date" id="expense-date" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Save Expense</button>
+    </div>
+  </form>
+</div>
+
+<!-- ── LOSS MODAL ────────────────────────────────────────────── -->
+<div class="modal hidden" id="modal-loss">
+  <div class="modal-header">
+    <h3><i class="ti ti-trending-down"></i> Record Loss</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-loss" onsubmit="submitLoss(event)">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Product <span class="required">*</span></label>
+        <select name="product_id" id="loss-product" required>
+          <option value="">— Select product —</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Quantity Lost (kg) <span class="required">*</span></label>
+        <input type="number" name="quantity_lost_kg" step="0.01" min="0.01" required />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Loss Stage <span class="required">*</span></label>
+        <select name="loss_stage" id="loss-stage" required onchange="updateLossReasons()">
+          <option value="">— Select stage —</option>
+          <option value="storage">During Storage</option>
+          <option value="processing">During Processing / Grading</option>
+          <option value="end_of_sale">End of Sale (Unsold)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Loss Reason <span class="required">*</span></label>
+        <select name="loss_reason" id="loss-reason" required>
+          <option value="">— Select stage first —</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Estimated Value Lost (Rs.)</label>
+        <input type="number" name="estimated_value_npr" id="loss-value" step="0.01" min="0"
+               placeholder="Auto-filled from avg price" />
+      </div>
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" name="date" id="loss-date" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Notes</label>
+      <input type="text" name="notes" placeholder="Optional" />
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Record Loss</button>
+    </div>
+  </form>
+</div>
+
+<!-- ── WAGE MODAL ────────────────────────────────────────────── -->
+<div class="modal hidden" id="modal-wage">
+  <div class="modal-header">
+    <h3><i class="ti ti-users"></i> Log Wage Payment</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-wage" onsubmit="submitWage(event)">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Employee <span class="required">*</span></label>
+        <select name="employee_id" id="wage-employee" required onchange="updateWageTotal()">
+          <option value="">— Select employee —</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label id="wage-period-label">Days Worked <span class="required">*</span></label>
+        <input type="number" name="days_worked" id="wage-days" step="0.5" min="0.5" required
+               oninput="updateWageTotal()" />
+        <small id="wage-period-hint" style="color:var(--text-muted)"></small>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Total Amount (Rs.)</label>
+        <input type="number" name="total_amount_npr" id="wage-total" step="0.01" min="0" required />
+        <small>Auto-calculated, editable</small>
+      </div>
+      <div class="form-group">
+        <label>Payment Date</label>
+        <input type="date" name="payment_date" id="wage-date" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Notes</label>
+      <input type="text" name="notes" placeholder="Optional" />
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Save Payment</button>
+    </div>
+  </form>
+</div>
+
+<!-- ── STORAGE INTAKE MODAL ──────────────────────────────────── -->
+<div class="modal hidden" id="modal-intake">
+  <div class="modal-header">
+    <h3><i class="ti ti-building-warehouse"></i> Storage Intake</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-intake" onsubmit="submitIntake(event)">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Customer</label>
+        <div class="input-with-add">
+          <select name="customer_id" id="intake-customer">
+            <option value="">— Select customer —</option>
+          </select>
+          <button type="button" class="btn-inline-add" onclick="quickAddCustomer('intake')">+ New</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Product <span class="required">*</span></label>
+        <select name="product_id" id="intake-product" required onchange="updateIntakeModel()">
+          <option value="">— Select product —</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Number of Sacks <span class="required">*</span></label>
+        <input type="number" name="sacks_in" id="intake-sacks" min="1" required />
+      </div>
+      <div class="form-group">
+        <label>Weight (kg)</label>
+        <input type="number" name="weight_kg" step="0.01" min="0" />
+      </div>
+    </div>
+
+    <!-- Season model fields (potato) -->
+    <div id="intake-season-fields" class="hidden">
+      <div class="pricing-badge badge-potato">Potato — Season Rate</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Rate per Sack (Rs.)</label>
+          <input type="number" name="rate_per_sack_npr" id="intake-rate-season" step="0.01" />
+        </div>
+        <div class="form-group">
+          <label>Season End Date</label>
+          <input type="date" name="season_end" id="intake-season-end" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Daily model fields (non-potato) -->
+    <div id="intake-daily-fields" class="hidden">
+      <div class="pricing-badge badge-daily">Daily Accrual Rate</div>
+      <div class="form-group">
+        <label>Monthly Rate per Sack (Rs.)</label>
+        <input type="number" name="monthly_rate_per_sack_npr" id="intake-rate-daily" step="0.01" />
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Date In</label>
+        <input type="date" name="date_in" id="intake-date" />
+      </div>
+      <div class="form-group">
+        <label>Upfront Payment (Rs.)</label>
+        <input type="number" name="upfront_paid_npr" step="0.01" min="0" placeholder="0" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Notes</label>
+      <input type="text" name="notes" placeholder="Optional" />
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Save Intake</button>
+    </div>
+  </form>
+</div>
+
+<!-- ── WITHDRAWAL MODAL ──────────────────────────────────────── -->
+<div class="modal hidden" id="modal-withdrawal">
+  <div class="modal-header">
+    <h3><i class="ti ti-arrow-bar-up"></i> Process Withdrawal</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-withdrawal" onsubmit="submitWithdrawal(event)">
+    <div class="form-group">
+      <label>Storage Record <span class="required">*</span></label>
+      <select name="storage_record_id" id="withdrawal-record" required onchange="updateWithdrawalRent()">
+        <option value="">— Select active storage —</option>
+      </select>
+    </div>
+    <div id="withdrawal-info" class="info-box hidden">
+      <span id="withdrawal-info-text"></span>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Sacks to Withdraw <span class="required">*</span></label>
+        <input type="number" name="sacks_withdrawn" id="withdrawal-sacks" min="1" required
+               oninput="calcWithdrawalRent()" />
+      </div>
+      <div class="form-group">
+        <label>Withdrawal Date</label>
+        <input type="date" name="withdrawal_date" id="withdrawal-date" oninput="calcWithdrawalRent()" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Rent Due (Rs.)</label>
+        <input type="number" name="rent_due_npr" id="withdrawal-rent-due" readonly class="readonly-field" />
+      </div>
+      <div class="form-group">
+        <label>Amount Paid Now (Rs.)</label>
+        <input type="number" name="amount_paid_npr" id="withdrawal-paid" step="0.01" min="0"
+               oninput="calcWithdrawalOutstanding()" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Outstanding After Withdrawal</label>
+      <input type="number" id="withdrawal-outstanding" readonly class="readonly-field outstanding-field" />
+    </div>
+    <div class="form-group">
+      <label>Notes</label>
+      <input type="text" name="notes" placeholder="Optional" />
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary">Process Withdrawal</button>
+    </div>
+  </form>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ JUST TELL IT -->
+<div class="modal hidden modal-tell" id="modal-tell">
+  <div class="modal-header">
+    <h3><i class="ti ti-sparkles"></i> Just tell it</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <p class="tell-hint">Type or say what happened, in English or Nepali. I'll fill in the right form for you to check before anything is saved.</p>
+  <div class="tell-input">
+    <textarea id="tell-text" rows="2" maxlength="500"
+              placeholder="e.g. Sold 20 sacks red potato to Kalimati Wholesale Traders at 45, on credit"></textarea>
+    <div class="tell-actions">
+      <div class="tell-mic-group" id="tell-mic-group">
+        <button type="button" class="tell-mic" id="tell-mic" onclick="toggleMic()" title="Speak">
+          <i class="ti ti-microphone"></i>
+        </button>
+        <select id="tell-lang" title="Language you will speak">
+          <option value="en-IN">English</option>
+          <option value="ne-NP">नेपाली</option>
+        </select>
+      </div>
+      <button type="button" class="btn-primary" id="tell-go" onclick="readTell()">
+        <i class="ti ti-wand"></i> Read it
+      </button>
+    </div>
+  </div>
+  <div class="tell-status" id="tell-status"></div>
+  <div class="tell-examples" id="tell-examples">
+    <span>Try:</span>
+    <button type="button" onclick="useExample(this)">Bought 10 mt red potato from Lwang Farmers Group at 27 per kg</button>
+    <button type="button" onclick="useExample(this)">Spent 4500 on diesel for the generator yesterday</button>
+    <button type="button" onclick="useExample(this)">15 sacks red potato rotten in chamber 2</button>
+    <button type="button" onclick="useExample(this)">भीम सापकोटाले २० बोरा निकाले, १०००० तिरे</button>
+    <button type="button" onclick="useExample(this)">Paid Hari Kunwar for 20 days</button>
+  </div>
+  <div class="tell-result hidden" id="tell-result"></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════ SCRIPTS -->
+<script src="{{ url_for('static', filename='js/bs-utils.js') }}"></script>
+<script src="{{ url_for('static', filename='js/bs-datepicker.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+// ── Utility ──────────────────────────────────────────────────────────────────
+
+const TODAY = new Date().toISOString().split('T')[0];
+
+// Nepali B.S. calendar — set in Settings page
+const SEASON_RATE = {{ app_settings.get('potato_rate_per_sack', '')|tojson }};
+const SEASON_END  = {{ app_settings.get('potato_season_end', '')|tojson }};
+const USE_BS_CALENDAR = {{ 'true' if app_settings.get('use_bs_calendar','no') == 'yes' else 'false' }};
+
+function fmt(n) {
+  if (n === null || n === undefined) return '—';
+  // Nepali lakh formatting
+  n = Math.round(n);
+  let s = Math.abs(n).toString();
+  let result = '';
+  if (s.length > 3) {
+    result = ',' + s.slice(-3);
+    s = s.slice(0, -3);
+    while (s.length > 2) {
+      result = ',' + s.slice(-2) + result;
+      s = s.slice(0, -2);
+    }
+    result = s + result;
+  } else {
+    result = s;
+  }
+  return (n < 0 ? '-' : '') + 'Rs. ' + result;
+}
+
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast-${type}`;
+  setTimeout(() => t.className = 'toast hidden', 3500);
+}
+
+function openModal(id) {
+  document.getElementById('modal-overlay').classList.remove('hidden');
+  document.getElementById(id).classList.remove('hidden');
+  // Set today's date on any empty date fields, then notify pickers
+  document.querySelectorAll(`#${id} input[type=date]`).forEach(el => {
+    if (!el.value && el.name !== 'season_end') el.value = TODAY;
+    // Dispatch change so the BS picker (or any listener) refreshes the display
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    // Also wire up picker if it wasn't attached yet (e.g. dynamically added modal)
+    if (USE_BS_CALENDAR && typeof BsPicker !== 'undefined') BsPicker.attach(el);
+  });
+}
+
+// ── Nepali BS calendar — page-load setup ─────────────────────────────────────
+
+/**
+ * On page load:
+ *  1. Scan .page-content text nodes for YYYY-MM-DD and replace with BS display.
+ *  2. Convert [data-iso] elements (e.g. dashboard "now" date).
+ *  3. Initialise the full BS date picker on all <input type="date"> fields.
+ */
+const _MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/** "2026-12-13" → "13 Dec 2026" (AD mode) or "28 Mangsir 2083 BS" (BS mode). */
+function formatDisplayDate(iso) {
+  if (USE_BS_CALENDAR && typeof NepaliCal !== 'undefined') return NepaliCal.convertDisplay(iso);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m || +m[2] < 1 || +m[2] > 12) return iso;
+  return `${+m[3]} ${_MONTHS_SHORT[+m[2] - 1]} ${m[1]}`;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  // 1. Convert ISO date strings in table/page text content
+  const ISO_RE = /\b(\d{4}-\d{2}-\d{2})\b/g;
+  const root   = document.querySelector('.page-content') || document.body;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes  = [];
+  let n;
+  while ((n = walker.nextNode())) nodes.push(n);
+  nodes.forEach(tn => {
+    if (!ISO_RE.test(tn.textContent)) { ISO_RE.lastIndex = 0; return; }
+    ISO_RE.lastIndex = 0;
+    tn.textContent = tn.textContent.replace(
+      /\b(\d{4}-\d{2}-\d{2})\b/g,
+      iso => formatDisplayDate(iso)
+    );
+  });
+
+  // In AD mode the server already writes readable text in [data-iso] spans,
+  // and the browser's own date picker is used.
+  if (!USE_BS_CALENDAR) return;
+
+  // 2. Convert [data-iso] spans (e.g. dashboard "today" date)
+  document.querySelectorAll('[data-iso]').forEach(el => {
+    const bs = NepaliCal.adToBS(el.dataset.iso);
+    if (bs) el.textContent = NepaliCal.format(bs);
+  });
+
+  // 3. Initialise full BS date picker — replaces all native date inputs
+  BsPicker.init();
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+function closeAllModals() {
+  if (typeof stopMic === 'function') stopMic();
+  document.querySelectorAll('.tell-banner').forEach(x => x.remove());
+  // A form pre-filled by "Just tell it" and then cancelled shouldn't keep those values.
+  document.querySelectorAll('.modal form').forEach(f => {
+    if (!f.querySelector('.tell-filled, .tell-extra')) return;
+    f.reset();
+    f.querySelectorAll('.tell-filled').forEach(x => x.classList.remove('tell-filled'));
+    f.querySelectorAll('.tell-extra').forEach(x => x.remove());
+    f.querySelectorAll('input[type=date]').forEach(x => { x.value = ''; });
+  });
+  document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+}
+
+// ── Load dropdown data ────────────────────────────────────────────────────────
+
+let _products = [], _suppliers = [], _customers = [], _employees = [], _activeStorage = [];
+
+async function loadDropdowns() {
+  // Products (active only for sale, all for loss)
+  const [prodRes, supRes, custRes, empRes] = await Promise.all([
+    fetch('/inventory/').then(() => fetch('/api/products-json')).catch(() => null),
+    fetch('/api/suppliers-json').catch(() => null),
+    fetch('/api/customers-json').catch(() => null),
+    fetch('/api/employees-json').catch(() => null),
+  ]);
+  // Populated via page-specific inline data instead — see below
+}
+
+function populateSelect(selectId, items, valueKey, labelKey) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const current = sel.value;
+  sel.innerHTML = sel.options[0].outerHTML; // keep placeholder
+  items.forEach(item => {
+    const opt = document.createElement('option');
+    opt.value = item[valueKey];
+    opt.textContent = item[labelKey];
+    if (item.current_stock_kg !== undefined)
+      opt.textContent += ` (${item.current_stock_kg}kg)`;
+    sel.appendChild(opt);
+  });
+  sel.value = current;
+}
+
+// Bootstrap data injected per-page via inline script block
+function initDropdowns(products, suppliers, customers, employees, activeStorage) {
+  _products     = products     || [];
+  _suppliers    = suppliers    || [];
+  _customers    = customers    || [];
+  _employees    = employees    || [];
+  _activeStorage = activeStorage || [];
+
+  // Purchase
+  populateSelect('purchase-product',  _products,  'id', 'name');
+  populateSelect('purchase-supplier', _suppliers, 'id', 'name');
+  // Sale
+  populateSelect('sale-product',   _products.filter(p => p.current_stock_kg > 0), 'id', 'name');
+  populateSelect('sale-customer',  _customers,  'id', 'name');
+  // Loss
+  populateSelect('loss-product',   _products,   'id', 'name');
+  // Wage
+  populateSelect('wage-employee',  _employees.filter(e => e.is_active), 'id', 'name');
+  // Intake
+  populateSelect('intake-product',  _products,  'id', 'name');
+  populateSelect('intake-customer', _customers, 'id', 'name');
+  // Withdrawal
+  if (document.getElementById('withdrawal-record')) {
+    const sel = document.getElementById('withdrawal-record');
+    sel.innerHTML = '<option value="">— Select active storage —</option>';
+    _activeStorage.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = `${r.customer_name} — ${r.product_name} (${r.sacks_remaining} sacks)`;
+      opt.dataset.sacks = r.sacks_remaining;
+      opt.dataset.model = r.pricing_model;
+      opt.dataset.dateIn = r.date_in;
+      opt.dataset.rate   = r.rate_per_sack_npr || r.monthly_rate_per_sack_npr || 0;
+      sel.appendChild(opt);
+    });
+  }
+}
+
+// ── Purchase form ─────────────────────────────────────────────────────────────
+
+function calcPurchaseTotal() {
+  const qty = parseFloat(document.getElementById('purchase-qty').value) || 0;
+  const prc = parseFloat(document.getElementById('purchase-price').value) || 0;
+  document.getElementById('purchase-total').value = qty && prc ? fmt(qty * prc) : '';
+}
+
+async function submitPurchase(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  const res  = await fetch('/purchases/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) {
+    showToast('✓ ' + json.message);
+    closeAllModals();
+    form.reset();
+    if (window.location.pathname.includes('purchases') || window.location.pathname === '/')
+      setTimeout(() => location.reload(), 800);
+  } else {
+    showToast('✗ ' + json.message, 'error');
+  }
+}
+
+// ── Sale form ─────────────────────────────────────────────────────────────────
+
+function calcSaleTotal() {
+  const qty = parseFloat(document.getElementById('sale-qty').value) || 0;
+  const prc = parseFloat(document.getElementById('sale-price').value) || 0;
+  document.getElementById('sale-total').value = qty && prc ? fmt(qty * prc) : '';
+}
+
+async function submitSale(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  const res  = await fetch('/sales/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) {
+    showToast('✓ ' + json.message);
+    closeAllModals();
+    form.reset();
+    if (window.location.pathname.includes('sales') || window.location.pathname === '/')
+      setTimeout(() => location.reload(), 800);
+  } else {
+    showToast('✗ ' + json.message, 'error');
+  }
+}
+
+// ── Expense form ──────────────────────────────────────────────────────────────
+
+async function submitExpense(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  const res  = await fetch('/expenses/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) {
+    showToast('✓ ' + json.message);
+    closeAllModals();
+    form.reset();
+    if (window.location.pathname.includes('expenses') || window.location.pathname === '/')
+      setTimeout(() => location.reload(), 800);
+  } else {
+    showToast('✗ ' + json.message, 'error');
+  }
+}
+
+// ── Loss form ─────────────────────────────────────────────────────────────────
+
+const LOSS_REASONS = {
+  storage:     ['Spoilage / Rotting', 'Theft / Unknown'],
+  processing:  ['Grading Waste', 'Rejected Produce'],
+  end_of_sale: ['Unsold Remainder'],
+};
+
+function updateLossReasons() {
+  const stage = document.getElementById('loss-stage').value;
+  const sel   = document.getElementById('loss-reason');
+  sel.innerHTML = '<option value="">— Select reason —</option>';
+  (LOSS_REASONS[stage] || []).forEach(r => {
+    const opt = document.createElement('option');
+    opt.value = r; opt.textContent = r;
+    sel.appendChild(opt);
+  });
+}
+
+async function submitLoss(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  const res  = await fetch('/loss/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) {
+    showToast('✓ ' + json.message);
+    closeAllModals();
+    form.reset();
+    if (window.location.pathname.includes('loss') || window.location.pathname === '/')
+      setTimeout(() => location.reload(), 800);
+  } else {
+    showToast('✗ ' + json.message, 'error');
+  }
+}
+
+// ── Wage form ─────────────────────────────────────────────────────────────────
+
+function updateWageTotal() {
+  const empSel  = document.getElementById('wage-employee');
+  const period  = parseFloat(document.getElementById('wage-days').value) || 0;
+  const empId   = parseInt(empSel.value);
+  const emp     = _employees.find(e => e.id === empId);
+
+  if (emp) {
+    const isMonthly = emp.pay_type === 'monthly';
+    // Update label and hint to match pay type
+    document.getElementById('wage-period-label').innerHTML =
+      (isMonthly ? 'Months' : 'Days Worked') + ' <span class="required">*</span>';
+    document.getElementById('wage-period-hint').textContent =
+      isMonthly ? '1 = full month · 0.5 = half month' : '';
+    // Auto-calculate total
+    if (period) {
+      document.getElementById('wage-total').value = (emp.daily_wage_npr * period).toFixed(2);
+    }
+  }
+}
+
+async function submitWage(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  const res  = await fetch('/employees/wage/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) {
+    showToast('✓ ' + json.message);
+    closeAllModals();
+    form.reset();
+    if (window.location.pathname.includes('employees') || window.location.pathname === '/')
+      setTimeout(() => location.reload(), 800);
+  } else {
+    showToast('✗ ' + json.message, 'error');
+  }
+}
+
+// ── Storage intake form ───────────────────────────────────────────────────────
+
+function updateIntakeModel() {
+  const sel     = document.getElementById('intake-product');
+  const prodId  = parseInt(sel.value);
+  const prod    = _products.find(p => p.id === prodId);
+  const season  = document.getElementById('intake-season-fields');
+  const daily   = document.getElementById('intake-daily-fields');
+  if (!prod) { season.classList.add('hidden'); daily.classList.add('hidden'); return; }
+  if (prod.is_potato) {
+    season.classList.remove('hidden'); daily.classList.add('hidden');
+    // Default to this season's terms from Settings (not today's date).
+    const rate = document.getElementById('intake-rate-season');
+    const end  = document.getElementById('intake-season-end');
+    if (!rate.value) rate.value = SEASON_RATE;
+    if (SEASON_END && (!end.value || end.value === TODAY)) {
+      end.value = SEASON_END;
+      end.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  } else {
+    daily.classList.remove('hidden'); season.classList.add('hidden');
+    if (prod.storage_rent_rate_npr)
+      document.getElementById('intake-rate-daily').value = prod.storage_rent_rate_npr;
+  }
+}
+
+async function submitIntake(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  const res  = await fetch('/storage/intake/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) {
+    showToast('✓ ' + json.message);
+    closeAllModals();
+    form.reset();
+    if (window.location.pathname.includes('storage') || window.location.pathname === '/')
+      setTimeout(() => location.reload(), 800);
+  } else {
+    showToast('✗ ' + json.message, 'error');
+  }
+}
+
+// ── Withdrawal form ───────────────────────────────────────────────────────────
+
+function updateWithdrawalRent() {
+  const sel    = document.getElementById('withdrawal-record');
+  const opt    = sel.options[sel.selectedIndex];
+  const info   = document.getElementById('withdrawal-info');
+  const infoTx = document.getElementById('withdrawal-info-text');
+  if (!opt || !opt.value) { info.classList.add('hidden'); return; }
+  info.classList.remove('hidden');
+  infoTx.textContent = `${opt.textContent} — Model: ${opt.dataset.model}`;
+  const sacksInput = document.getElementById('withdrawal-sacks');
+  sacksInput.max = opt.dataset.sacks;
+  calcWithdrawalRent();
+}
+
+async function calcWithdrawalRent() {
+  const sel   = document.getElementById('withdrawal-record');
+  const sacks = parseInt(document.getElementById('withdrawal-sacks').value) || 0;
+  const wDate = document.getElementById('withdrawal-date').value || TODAY;
+  if (!sel.value || !sacks) return;
+
+  const res  = await fetch(`/storage/api/calc-rent?record_id=${sel.value}&sacks=${sacks}&as_of=${wDate}`);
+  const json = await res.json();
+  if (json.rent_due !== undefined) {
+    document.getElementById('withdrawal-rent-due').value = json.rent_due.toFixed(2);
+    calcWithdrawalOutstanding();
+  }
+}
+
+function calcWithdrawalOutstanding() {
+  const due  = parseFloat(document.getElementById('withdrawal-rent-due').value) || 0;
+  const paid = parseFloat(document.getElementById('withdrawal-paid').value) || 0;
+  const out  = Math.max(0, due - paid);
+  const el   = document.getElementById('withdrawal-outstanding');
+  el.value   = out.toFixed(2);
+  el.className = out > 0 ? 'readonly-field outstanding-field text-loss' : 'readonly-field outstanding-field text-profit';
+}
+
+async function submitWithdrawal(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  const res  = await fetch('/storage/withdraw/add', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await res.json();
+  if (json.success) {
+    showToast('✓ ' + json.message);
+    closeAllModals();
+    form.reset();
+    if (window.location.pathname.includes('storage') || window.location.pathname === '/')
+      setTimeout(() => location.reload(), 800);
+  } else {
+    showToast('✗ ' + json.message, 'error');
+  }
+}
+
+// ── Quick-add helpers ─────────────────────────────────────────────────────────
+
+function quickAddSupplier() {
+  const name = prompt('Supplier name:');
+  if (!name) return;
+  const phone = prompt('Phone (optional):') || '';
+  fetch('/purchases/suppliers/add', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, phone, type:'farmer'})
+  }).then(r => r.json()).then(j => {
+    if (j.success) {
+      const sel = document.getElementById('purchase-supplier');
+      const opt = document.createElement('option');
+      opt.value = j.id; opt.textContent = j.name; opt.selected = true;
+      sel.appendChild(opt);
+      _suppliers.push({id: j.id, name: j.name});
+      showToast(`✓ Supplier "${j.name}" added`);
+    }
+  });
+}
+
+function quickAddCustomer(context) {
+  const name = prompt('Customer name:');
+  if (!name) return;
+  const phone = prompt('Phone (optional):') || '';
+  const endpoint = context === 'intake' ? '/storage/customers/add' : '/sales/customers/add';
+  fetch(endpoint, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, phone, type:'retailer'})
+  }).then(r => r.json()).then(j => {
+    if (j.success) {
+      const selId = context === 'intake' ? 'intake-customer' : 'sale-customer';
+      const sel = document.getElementById(selId);
+      const opt = document.createElement('option');
+      opt.value = j.id; opt.textContent = j.name; opt.selected = true;
+      sel.appendChild(opt);
+      _customers.push({id: j.id, name: j.name});
+      showToast(`✓ Customer "${j.name}" added`);
+    }
+  });
+}
+
+// Close modal on Escape key
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAllModals(); });
+
+// Every page gets the Quick Entry dropdowns, even pages that don't set them up themselves.
+document.addEventListener('DOMContentLoaded', () => {
+  if (!_products.length && document.getElementById('purchase-product'))
+    initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }},
+                  {{ employees|tojson }}, {{ active_storage|tojson }});
+});
+
+// ── Just tell it: sentence → pre-filled form ─────────────────────────────────
+
+function openTell() {
+  openModal('modal-tell');
+  document.getElementById('tell-result').classList.add('hidden');
+  document.getElementById('tell-status').textContent = '';
+  setTimeout(() => document.getElementById('tell-text').focus(), 50);
+}
+
+function useExample(btn) {
+  document.getElementById('tell-text').value = btn.textContent;
+  readTell();
+}
+
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); openTell(); }
+  if (t && t.id === 'tell-text' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); readTell(); }
+});
+
+function _esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+let _tellResult = null;
+
+async function readTell() {
+  const text = document.getElementById('tell-text').value.trim();
+  const status = document.getElementById('tell-status');
+  const box = document.getElementById('tell-result');
+  if (!text) { status.textContent = 'Type or say something first.'; return; }
+  stopMic();
+  status.innerHTML = '<i class="ti ti-loader-2 spin"></i> Reading…';
+  box.classList.add('hidden');
+  document.getElementById('tell-go').disabled = true;
+  let r;
+  try {
+    r = await fetch('/quick/parse', {method:'POST', headers:{'Content-Type':'application/json'},
+                                     body: JSON.stringify({text})}).then(x => x.json());
+  } catch (err) {
+    r = {ok:false, message:'Could not reach the app. Is it still running?'};
+  }
+  document.getElementById('tell-go').disabled = false;
+  status.textContent = '';
+  _tellResult = r;
+  if (!r.ok) {
+    box.innerHTML = `<div class="tell-warn"><i class="ti ti-help-circle"></i> ${_esc(r.message)}</div>`;
+    box.classList.remove('hidden');
+    return;
+  }
+  const rows = r.shown.map(([k, v]) => `<div class="tell-row"><span>${_esc(k)}</span><b>${_esc(formatTellValue(k, v))}</b></div>`).join('');
+  const warns = (r.warnings || []).map(w => `<div class="tell-warn"><i class="ti ti-alert-triangle"></i> ${_esc(w)}</div>`).join('');
+  const engine = r.engine === 'claude'
+      ? '<span class="tell-engine ai"><i class="ti ti-sparkles"></i> Read by Claude</span>'
+      : `<span class="tell-engine"><i class="ti ti-cpu"></i> Read by the built-in reader</span>${r.engine_note ? `<span class="tell-note">${_esc(r.engine_note)}</span>` : ''}`;
+  box.innerHTML = `
+    <div class="tell-card">
+      <div class="tell-card-head"><span class="tell-type">${_esc(r.label)}</span>${engine}</div>
+      ${rows}
+      ${warns}
+      <div class="tell-card-foot">
+        <span>Nothing is saved yet.</span>
+        <button type="button" class="btn-primary" onclick="fillFromTell()"><i class="ti ti-forms"></i> Open form to check &amp; save</button>
+      </div>
+    </div>`;
+  box.classList.remove('hidden');
+}
+
+function formatTellValue(k, v) {
+  return k === 'Date' ? formatDisplayDate(v) : v;
+}
+
+function _setField(form, name, value) {
+  const el = form.querySelector(`[name="${name}"]`);
+  if (!el || value === null || value === undefined) return null;
+  if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value == value)) return null;
+  el.value = value;
+  el.classList.add('tell-filled');
+  el.addEventListener('input', () => el.classList.remove('tell-filled'), {once: true});
+  el.addEventListener('change', () => el.classList.remove('tell-filled'), {once: true});
+  if (el.type === 'date') el.dispatchEvent(new Event('change', {bubbles: true}));
+  return el;
+}
+
+function _addNewPerson(form, key, name, selectId) {
+  const hidden = document.createElement('input');
+  hidden.type = 'hidden'; hidden.name = key; hidden.value = name; hidden.className = 'tell-extra';
+  form.appendChild(hidden);
+  const sel = document.getElementById(selectId);
+  if (sel) {
+    sel.value = '';
+    const note = document.createElement('small');
+    note.className = 'tell-extra tell-newnote';
+    note.textContent = `New: "${name}" will be added when you save. Or pick someone from the list.`;
+    sel.closest('.form-group').appendChild(note);
+    sel.addEventListener('change', () => form.querySelectorAll('.tell-extra').forEach(x => x.remove()), {once: true});
+  }
+}
+
+async function fillFromTell() {
+  const r = _tellResult;
+  if (!r || !r.ok) return;
+  closeAllModals();
+  document.getElementById('tell-text').value = '';
+  document.getElementById('tell-result').classList.add('hidden');
+  const modal = document.getElementById(r.modal);
+  const form = modal.querySelector('form');
+  form.reset();
+  form.querySelectorAll('.tell-extra').forEach(x => x.remove());
+  form.querySelectorAll('.tell-filled').forEach(x => x.classList.remove('tell-filled'));
+  const f = r.fields;
+  const later = {};
+  // Fields that trigger other fields are set first, in order.
+  const order = {
+    loss: ['loss_stage'], intake: ['product_id'], wage: ['employee_id'],
+    withdrawal: ['storage_record_id'],
+  }[r.type] || [];
+  for (const k of order) {
+    _setField(form, k, f[k]);
+    if (k === 'loss_stage') updateLossReasons();
+    if (k === 'product_id' && r.type === 'intake') updateIntakeModel();
+    if (k === 'storage_record_id') updateWithdrawalRent();
+  }
+  for (const [k, v] of Object.entries(f)) {
+    if (order.includes(k)) continue;
+    if (k === 'customer_name') { _addNewPerson(form, k, v, r.type === 'intake' ? 'intake-customer' : 'sale-customer'); continue; }
+    if (k === 'supplier_name') { _addNewPerson(form, k, v, 'purchase-supplier'); continue; }
+    if (['total_amount_npr', 'amount_paid_npr'].includes(k)) { later[k] = v; continue; }
+    _setField(form, k, v);
+  }
+  if (r.type === 'sale') calcSaleTotal();
+  if (r.type === 'purchase') calcPurchaseTotal();
+  if (r.type === 'wage') updateWageTotal();
+  if (r.type === 'withdrawal') await calcWithdrawalRent();
+  for (const [k, v] of Object.entries(later)) _setField(form, k, v);
+  if (r.type === 'withdrawal') calcWithdrawalOutstanding();
+  if (r.type === 'sale' && f.product_id && !_setField(form, 'product_id', f.product_id))
+    showToast('That product has no stock to sell — check Inventory.', 'error');
+  openModal(r.modal);
+  const banner = document.createElement('div');
+  banner.className = 'tell-extra tell-banner';
+  banner.innerHTML = '<i class="ti ti-sparkles"></i> Filled in from what you said. Check the <mark>highlighted</mark> fields, then save.';
+  modal.querySelector('.modal-header').after(banner);
+}
+
+// ── Voice input (the browser's own speech recognition) ───────────────────────
+
+const _SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let _rec = null, _recBase = '';
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!_SR) {
+    const g = document.getElementById('tell-mic-group');
+    if (g) g.title = 'Voice input needs Chrome or Edge';
+    const m = document.getElementById('tell-mic');
+    if (m) { m.disabled = true; m.title = 'Voice input needs Chrome or Edge'; }
+  }
+});
+
+// Open with a sentence from the address bar, e.g. /?tell=Sold 20 sacks... (handy for demos)
+document.addEventListener('DOMContentLoaded', () => {
+  const said = new URLSearchParams(location.search).get('tell');
+  if (said) { openTell(); document.getElementById('tell-text').value = said; readTell(); }
+});
+
+function stopMic() {
+  if (_rec) { try { _rec.stop(); } catch (e) {} }
+}
+
+function toggleMic() {
+  if (!_SR) return;
+  if (_rec) { stopMic(); return; }
+  const ta = document.getElementById('tell-text');
+  const status = document.getElementById('tell-status');
+  const mic = document.getElementById('tell-mic');
+  _rec = new _SR();
+  _rec.lang = document.getElementById('tell-lang').value;
+  _rec.interimResults = true;
+  _rec.continuous = false;
+  _recBase = ta.value ? ta.value.trim() + ' ' : '';
+  _rec.onstart = () => { mic.classList.add('listening'); status.innerHTML = '<span class="rec-dot"></span> Listening… speak now'; };
+  _rec.onresult = e => {
+    let txt = '';
+    for (const res of e.results) txt += res[0].transcript;
+    ta.value = _recBase + txt;
+  };
+  _rec.onerror = e => {
+    status.textContent = {
+      'not-allowed': 'Microphone permission was blocked. Allow it in the browser and try again.',
+      'no-speech': "Didn't hear anything. Try again.",
+      'network': 'Voice input needs an internet connection (the browser sends the audio to its speech service).',
+    }[e.error] || `Voice input stopped (${e.error}).`;
+  };
+  _rec.onend = () => {
+    mic.classList.remove('listening');
+    _rec = null;
+    if (status.textContent.startsWith('Listening')) status.textContent = '';
+    if (ta.value.trim() && ta.value.trim() !== _recBase.trim()) readTell();
+  };
+  _rec.start();
+}
+</script>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

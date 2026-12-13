@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Ask — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-sparkles"></i> Ask your business</div>
+    <div class="page-subtitle">Ask about sales, stock, farmers, costs, prices or cold rooms, in English or Nepali</div>
+  </div>
+  <button class="btn-secondary" onclick="newChat()"><i class="ti ti-plus"></i> New chat</button>
+</div>
+
+<div class="card chat-card">
+  <div id="chat-log" class="chat-log">
+    <div class="chat-empty" id="chat-empty">
+      <i class="ti ti-sparkles"></i>
+      <p>The assistant reads your records to answer. It runs on this computer, can't change anything, and shows how it found each answer.</p>
+      <div class="chat-examples">
+        {% for q in examples %}<button class="chat-example" onclick="ask(this.textContent)">{{ q }}</button>{% endfor %}
+      </div>
+    </div>
+  </div>
+  <form class="chat-input" onsubmit="event.preventDefault(); ask(document.getElementById('q').value)">
+    <textarea id="q" rows="1" placeholder="Ask a question…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();ask(this.value)}"></textarea>
+    <button class="btn-primary" id="send-btn" type="submit"><i class="ti ti-send"></i></button>
+  </form>
+  <div class="muted" style="font-size:.72rem;padding:6px 14px 10px">
+    Built-in assistant: answers come straight from your database and nothing leaves this computer.
+    Check important figures on the page they come from.
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let conversationId = null, busy = false;
+
+function esc(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// Small, safe markdown: escape first, then bold, code, lists and tables.
+function md(text) {
+  const lines = esc(text).split('\n'), out = [];
+  let i = 0;
+  const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>').replace(/(^|\W)_([^_]+)_(?=\W|$)/g, '$1<em>$2</em>');
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
+      let h = '<table class="price-table"><thead><tr>' + cells(l).map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { h += '<tr>' + cells(lines[i]).map(c => `<td>${c}</td>`).join('') + '</tr>'; i++; }
+      out.push(h + '</tbody></table>'); continue;
+    }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
+      const ordered = /^\s*\d+\./.test(l); let h = ordered ? '<ol>' : '<ul>';
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) { h += '<li>' + inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, '')) + '</li>'; i++; }
+      out.push(h + (ordered ? '</ol>' : '</ul>')); continue;
+    }
+    if (/^#{1,4}\s/.test(l)) { out.push('<p><strong>' + inline(l.replace(/^#+\s/, '')) + '</strong></p>'); i++; continue; }
+    if (l.trim()) out.push('<p>' + inline(l) + '</p>');
+    i++;
+  }
+  return out.join('');
+}
+
+function bubble(role, html) {
+  document.getElementById('chat-empty')?.remove();
+  const el = document.createElement('div');
+  el.className = 'chat-msg chat-' + role;
+  el.innerHTML = html;
+  const log = document.getElementById('chat-log');
+  log.appendChild(el); log.scrollTop = log.scrollHeight;
+  return el;
+}
+
+function stepsHtml(steps) {
+  if (!steps.length) return '';
+  const items = steps.map(s => {
+    const rows = s.rows === null ? '' : ` <span class="muted">(${s.rows} row${s.rows === 1 ? '' : 's'})</span>`;
+    const detail = s.sql ? `<pre>${esc(s.sql)}</pre>` : '';
+    return `<li>${esc(s.label)}${rows}${detail}</li>`;
+  }).join('');
+  return `<details class="chat-steps"><summary>How I found this (${steps.length} step${steps.length > 1 ? 's' : ''})</summary><ol>${items}</ol></details>`;
+}
+
+async function ask(question) {
+  question = (question || '').trim();
+  if (!question || busy) return;
+  busy = true;
+  document.getElementById('q').value = '';
+  document.getElementById('send-btn').disabled = true;
+  bubble('user', esc(question));
+  const thinking = bubble('bot', '<span class="chat-thinking">Looking through your records…</span>');
+  try {
+    const res = await fetch('/ask/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, conversation_id: conversationId }),
+    });
+    const j = await res.json();
+    if (j.success) {
+      conversationId = j.conversation_id;
+      thinking.innerHTML = md(j.answer) + stepsHtml(j.steps);
+    } else {
+      thinking.classList.add('chat-error');
+      thinking.innerHTML = '<i class="ti ti-alert-circle"></i> ' + esc(j.message);
+    }
+  } catch (e) {
+    thinking.classList.add('chat-error');
+    thinking.textContent = 'Could not reach the app. Is it still running?';
+  }
+  busy = false;
+  document.getElementById('send-btn').disabled = false;
+  document.getElementById('q').focus();
+  const log = document.getElementById('chat-log'); log.scrollTop = log.scrollHeight;
+}
+
+function newChat() { location.reload(); }
+</script>
+{% endblock %}

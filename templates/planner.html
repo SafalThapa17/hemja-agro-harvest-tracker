@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}Season Planner — Harvest Tracker{% endblock %}
+
+{% macro rs(v) %}Rs. {{ "{:,.0f}".format(v) }}{% endmacro %}
+{% macro money_m(v) %}Rs. {{ "{:,.1f}".format(v / 1e6) }}M{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-calendar-stats"></i> Season Planner</div>
+    <div class="page-subtitle">Plan the {{ inp.season }}–{{ (inp.season + 1) % 100 }} season: space, rooms, electricity and expected profit</div>
+  </div>
+  <div style="display:flex;gap:8px">
+    <a class="btn-secondary" href="?reset=1"><i class="ti ti-history"></i> Reset to last season</a>
+    <button class="btn-primary" onclick="savePlan()"><i class="ti ti-device-floppy"></i> Save plan</button>
+  </div>
+</div>
+
+{% for w in r.warnings %}
+  <div class="room-alert" style="margin-bottom:10px"><i class="ti ti-alert-triangle"></i> {{ w }}</div>
+{% endfor %}
+
+<div class="stats-grid" style="margin-bottom:20px">
+  <div class="stat-card {{ 'stat-profit' if r.pl.net >= 0 else 'stat-loss' }}">
+    <div class="stat-label"><i class="ti ti-trending-up"></i> Expected season profit</div>
+    <div class="stat-value">{{ money_m(r.pl.net) }}</div>
+    <div class="stat-sub">{{ money_m(r.pl.after_loan) }} after loan repayments</div>
+  </div>
+  <div class="stat-card {{ 'stat-loss' if r.pl.net_low < 0 }}">
+    <div class="stat-label"><i class="ti ti-arrow-down-right"></i> If prices are 15% lower</div>
+    <div class="stat-value">{{ money_m(r.pl.net_low) }}</div>
+    <div class="stat-sub">same quantities, lower sale prices</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label"><i class="ti ti-building-warehouse"></i> Peak space used</div>
+    <div class="stat-value">{{ "{:,.0f}".format(r.peak.total) }} MT</div>
+    <div class="stat-sub">{{ r.peak.pct }}% of {{ "{:,.0f}".format(inp.capacity_mt) }} MT in {{ r.peak.month }} · up to {{ r.rooms_needed }} of {{ inp.rooms }} chambers</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label"><i class="ti ti-users"></i> Room for more farmers</div>
+    <div class="stat-value">{{ "{:,}".format(r.extra_sacks) }} sacks</div>
+    <div class="stat-sub">fit in every month without mixing apples and potatoes · ≈ {{ rs(r.extra_sacks * inp.rent_per_sack) }} more rent</div>
+  </div>
+</div>
+
+<div class="planner-grid">
+  <form class="card planner-form" id="plan-form" method="get">
+    <div class="card-title">Plan</div>
+    <input type="hidden" name="season" value="{{ inp.season }}">
+
+    <div class="pf-section">Farmer storage (seed potato)</div>
+    <div class="pf-row"><label>Sacks expected <span class="muted">(last season {{ "{:,}".format(h.farmer_sacks_last) }})</span></label>
+      <input name="farmer_sacks" type="number" min="0" step="10" value="{{ inp.farmer_sacks|int }}"></div>
+    <div class="pf-row"><label>Rent per sack (Rs.)</label><input name="rent_per_sack" type="number" min="0" step="10" value="{{ inp.rent_per_sack|int }}"></div>
+    <div class="pf-row"><label>Rent actually collected (%)</label><input name="rent_collect_pct" type="number" min="0" max="100" step="1" value="{{ inp.rent_collect_pct }}"></div>
+
+    <div class="pf-section">Own buying and selling</div>
+    <table class="pf-table">
+      <thead><tr><th></th><th>Buy (MT)</th><th>Buy Rs./kg</th><th>Sell Rs./kg</th><th>Loss %</th></tr></thead>
+      <tbody>
+      {% for key, p in inp.products.items() %}{% set hp = h.products[key] %}
+        <tr>
+          <td>{{ hp.label }}</td>
+          <td><input name="{{ key }}_mt" type="number" min="0" step="5" value="{{ p.mt }}"></td>
+          <td><input name="{{ key }}_buy_price" type="number" min="0" step="0.5" value="{{ p.buy_price }}"></td>
+          <td><input name="{{ key }}_sale_price" type="number" min="0" step="0.5" value="{{ p.sale_price }}"
+               title="{% if hp.kalimati_avg %}Kalimati averaged Rs. {{ hp.kalimati_avg }} in your selling months over 3 years; you usually get {{ '%.0f' % (hp.realised_ratio * 100) }}% of Kalimati{% endif %}"></td>
+          <td><input name="{{ key }}_loss_pct" type="number" min="0" max="60" step="0.5" value="{{ p.loss_pct }}"
+               title="About {{ hp.weeks_held }} weeks in store"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="muted" style="font-size:.72rem;margin:4px 0 0">Sale prices start at the Kalimati average for the months you usually sell, times the share of Kalimati you actually got. Loss % is weight loss over the usual time in store.</div>
+
+    <div class="pf-section">Facility and running costs (per year)</div>
+    <div class="pf-row"><label>Capacity (MT) / chambers</label>
+      <span style="display:flex;gap:6px"><input name="capacity_mt" type="number" min="0" step="10" value="{{ inp.capacity_mt|int }}"><input name="rooms" type="number" min="1" max="50" value="{{ inp.rooms }}" style="width:64px"></span></div>
+    <div class="pf-row"><label>Electricity: base units/month</label><input name="base_units" type="number" min="0" step="100" value="{{ inp.base_units|int }}"></div>
+    <div class="pf-row"><label>+ units per MT stored</label><input name="units_per_mt" type="number" min="0" step="0.5" value="{{ inp.units_per_mt }}"></div>
+    <div class="pf-row"><label>Rs. per unit</label><input name="elec_rate" type="number" min="0" step="0.1" value="{{ inp.elec_rate }}"></div>
+    <div class="pf-row"><label>Wages</label><input name="wages_year" type="number" min="0" step="1000" value="{{ inp.wages_year|int }}"></div>
+    <div class="pf-row"><label>Other expenses</label><input name="other_costs_year" type="number" min="0" step="1000" value="{{ inp.other_costs_year|int }}"></div>
+    <div class="pf-row"><label>Loan repayments</label><input name="loan_emi_year" type="number" min="0" step="1000" value="{{ inp.loan_emi_year|int }}"></div>
+    <button class="btn-primary" type="submit" style="width:100%;margin-top:10px"><i class="ti ti-calculator"></i> Recalculate</button>
+  </form>
+
+  <div>
+    <div class="card" style="margin-bottom:18px">
+      <div class="card-title">How full the rooms will be, month by month</div>
+      <div style="position:relative;height:260px"><canvas id="occ-chart"></canvas></div>
+    </div>
+
+    <div class="planner-two">
+      <div class="card">
+        <div class="card-title">Room plan in {{ r.room_month }} (busiest month for chambers)</div>
+        <table class="price-table">
+          <thead><tr><th>Chamber</th><th>Use</th><th>Stock</th><th>Full</th></tr></thead>
+          <tbody>{% for rm in r.rooms %}
+            <tr class="{{ 'row-act' if rm.extra }}"><td>{{ rm.name }}</td><td>{{ rm.use }}</td><td>{{ rm.mt }} MT</td>
+              <td><div class="fill-bar"><span style="width:{{ rm.pct }}%"></span></div></td></tr>
+          {% endfor %}</tbody>
+        </table>
+        <div class="muted" style="font-size:.72rem;margin-top:6px">Apples go in their own chamber: they give off ethylene, which speeds up sprouting and sweetening in potatoes.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Expected season profit</div>
+        <table class="price-table">
+          <tbody>
+            <tr><td>Storage rent from farmers</td><td class="pos">{{ rs(r.pl.rent) }}</td></tr>
+            <tr><td>Trading margin (sales − purchases)</td><td class="{{ 'pos' if r.pl.trade_margin >= 0 else 'neg' }}">{{ rs(r.pl.trade_margin) }}</td></tr>
+            <tr><td>Electricity ({{ "{:,.0f}".format(r.pl.units) }} units)</td><td class="neg">− {{ rs(r.pl.elec) }}</td></tr>
+            <tr><td>Wages</td><td class="neg">− {{ rs(r.pl.wages) }}</td></tr>
+            <tr><td>Other expenses</td><td class="neg">− {{ rs(r.pl.other) }}</td></tr>
+            <tr class="best-row"><td><strong>Profit</strong></td><td><strong>{{ rs(r.pl.net) }}</strong></td></tr>
+            <tr><td>Loan repayments</td><td class="neg">− {{ rs(r.pl.loan) }}</td></tr>
+            <tr><td><strong>Left after loan</strong></td><td><strong>{{ rs(r.pl.after_loan) }}</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <div class="card-title">Trading by product</div>
+      <table class="price-table">
+        <thead><tr><th>Product</th><th>Buy</th><th>Sell (after loss)</th><th>Cost</th><th>Sales</th><th>Margin</th><th>Per kg</th></tr></thead>
+        <tbody>{% for t in r.trading %}
+          <tr><td>{{ t.label }}</td><td>{{ "{:,.0f}".format(t.mt) }} MT</td><td>{{ "{:,.0f}".format(t.sold_mt) }} MT</td>
+            <td>{{ rs(t.cost) }}</td><td>{{ rs(t.revenue) }}</td>
+            <td class="{{ 'pos' if t.margin >= 0 else 'neg' }}">{{ rs(t.margin) }}</td>
+            <td class="{{ 'pos' if t.margin >= 0 else 'neg' }}">Rs. {{ "%.2f"|format(t.margin_per_kg) }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <div class="card-title">Month by month</div>
+      <div class="table-wrapper">
+      <table class="price-table">
+        <thead><tr><th>Month</th><th>Farmers</th><th>Own potato</th><th>Own apple</th><th>Total</th><th>Full</th><th>Electricity</th></tr></thead>
+        <tbody>{% for m in r.months %}
+          <tr class="{{ 'best-row' if m.month == r.peak.month }}"><td>{{ m.month }}</td><td>{{ "{:,.0f}".format(m.farmer) }} MT</td>
+            <td>{{ "{:,.0f}".format(m.potato) }} MT</td><td>{{ "{:,.0f}".format(m.apple) }} MT</td>
+            <td><strong>{{ "{:,.0f}".format(m.total) }} MT</strong></td><td>{{ m.pct }}%</td>
+            <td>{{ "{:,}".format(m.units) }} units · {{ rs(m.elec_cost) }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <div class="card-title">Where these numbers come from</div>
+      <ul class="room-msgs" style="margin:0">
+        <li>Farmer intake and withdrawal months, and when you buy and sell, follow your past seasons' records.</li>
+        <li>Electricity: {% if h.elec.fitted %}fitted on {{ h.elec.n }} monthly bills against how full the rooms were that month
+          (explains {{ "%.0f"|format((h.elec.r2 or 0) * 100) }}% of the month-to-month variation){% else %}typical values, because there are fewer than 6 bills to learn from{% endif %}.</li>
+        <li>Rent collected: the share of rent due that was actually paid in earlier seasons.</li>
+        <li>Wages and other expenses: the last 12 months.</li>
+        <li>Not included: interest on money tied up in stock, and price swings within the season. See <a href="{{ url_for('prices.index') }}">When to Sell</a> for that.</li>
+        {% for n in h.notes %}<li><strong>{{ n }}</strong></li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MONTHS = {{ r.months|tojson }};
+const CAP = {{ inp.capacity_mt }};
+new Chart(document.getElementById('occ-chart'), {
+  type: 'bar',
+  data: {
+    labels: MONTHS.map(m => m.month),
+    datasets: [
+      { label: 'Farmers\' potatoes', data: MONTHS.map(m => m.farmer), backgroundColor: '#86efac', stack: 's' },
+      { label: 'Own potatoes', data: MONTHS.map(m => m.potato), backgroundColor: '#16a34a', stack: 's' },
+      { label: 'Own apples', data: MONTHS.map(m => m.apple), backgroundColor: '#dc2626', stack: 's' },
+      { label: 'Capacity', data: MONTHS.map(() => CAP), type: 'line', borderColor: '#334155', borderDash: [6, 4],
+        borderWidth: 1.5, pointRadius: 0 },
+    ],
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.round(c.parsed.y).toLocaleString()} MT` } } },
+    scales: { x: { stacked: true, grid: { display: false } },
+              y: { stacked: true, beginAtZero: true, title: { display: true, text: 'MT in store' } } },
+  },
+});
+
+async function savePlan() {
+  const res = await fetch('{{ url_for("planner.save") }}', { method: 'POST', body: new FormData(document.getElementById('plan-form')) });
+  const j = await res.json();
+  showToast((j.success ? '✓ ' : '✗ ') + j.message, j.success ? 'success' : 'error');
+}
+</script>
+{% endblock %}

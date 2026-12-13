@@ -1,0 +1,9 @@
+Flask>=3.0
+python-dateutil==2.8.2
+anthropic>=2.20
+pandas
+numpy
+scikit-learn
+requests
+nepali-datetime
+joblib

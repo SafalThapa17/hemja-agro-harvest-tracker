@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+{% block title %}When to Sell — Harvest Tracker{% endblock %}
+
+{% macro rs(v, d=2) %}Rs. {{ ("{:,.%df}" % d).format(v) }}{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-chart-line"></i> When to Sell</div>
+    <div class="page-subtitle">
+      Kalimati wholesale price forecasts 1–4 weeks ahead, and whether holding stock is likely to pay
+    </div>
+  </div>
+  <button class="btn-primary" id="btn-update" onclick="updatePrices()">
+    <i class="ti ti-refresh"></i> Update prices
+  </button>
+</div>
+
+{% if not train_info %}
+<div class="card" style="text-align:center;padding:36px">
+  <i class="ti ti-chart-line" style="font-size:2.4rem;color:var(--text-muted)"></i>
+  <p style="color:var(--text-muted);margin:12px 0">No forecast model yet. Click <strong>Update prices</strong> to download the latest Kalimati prices and train it.</p>
+</div>
+{% endif %}
+
+<div class="price-grid">
+{% for r in results %}
+  <div class="card price-card" id="card-{{ r.key }}">
+    <div class="price-card-head">
+      <div>
+        <div class="card-title" style="margin-bottom:2px">{{ r.label }}</div>
+        {% if r.price is defined %}
+        <div class="price-now">{{ rs(r.price) }}<span>/kg</span></div>
+        <div class="price-sub">Kalimati average · <span data-iso="{{ r.last_date }}">{{ r.last_date }}</span>
+          {% if r.note %}<span title="{{ r.note }}"><i class="ti ti-info-circle"></i></span>{% endif %}
+          {% if r.age_days > 1 %}<span class="badge badge-gray">{{ r.age_days }} days old</span>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% if r.status == 'ok' %}
+        {% if r.action == 'hold' %}
+          <span class="advice advice-hold"><i class="ti ti-player-pause"></i> Hold {{ (r.best.h // 7) }} week{{ 's' if r.best.h > 7 }}</span>
+        {% elif r.action == 'lean_sell' %}
+          <span class="advice advice-lean"><i class="ti ti-scale"></i> Sell as needed</span>
+        {% elif r.action == 'no_signal' %}
+          <span class="advice advice-none"><i class="ti ti-help-circle"></i> No reliable signal</span>
+        {% else %}
+          <span class="advice advice-sell"><i class="ti ti-cash"></i> Sell now</span>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    {% if r.status == 'ok' %}
+      <p class="advice-text">
+      {% if r.action == 'hold' %}
+        Holding about <strong>{{ r.best.h // 7 }} week{{ 's' if r.best.h > 7 }}</strong> is expected to earn
+        <strong>{{ rs(r.best.gain) }}/kg more</strong> than selling today, after weight loss and storage costs.
+        Chance it beats selling now: <strong>{{ (r.best.p_beat * 100)|round|int }}%</strong>.
+      {% elif r.action == 'lean_sell' %}
+        The best case is holding {{ r.best.h // 7 }} week{{ 's' if r.best.h > 7 }} for about {{ rs(r.best.gain) }}/kg more,
+        with a {{ (r.best.p_beat * 100)|round|int }}% chance of beating today's price. That's too small or too uncertain
+        to be worth the risk, so sell whenever it suits you.
+      {% elif r.action == 'no_signal' %}
+        In testing on 2020–2026 prices, forecasts for this product were no better than assuming the price stays the same,
+        so this page doesn't give hold advice for it. The range below shows how much the price usually moves.
+      {% else %}
+        After weight loss and storage costs, holding is expected to earn <strong>less</strong> than selling today
+        at every horizon up to 4 weeks.
+      {% endif %}
+      </p>
+
+      {% if r.rooms %}
+      <div class="room-advice">
+        <div class="so-head"><span><i class="ti ti-temperature-snow"></i> Your cold rooms</span>
+          <a href="{{ url_for('monitor.index') }}" class="muted" style="font-weight:400">Room details →</a></div>
+        <table class="price-table">
+          <thead><tr><th>Room</th><th>Stock</th><th>Condition</th><th>Advice</th></tr></thead>
+          <tbody>
+          {% for rm in r.rooms %}
+            <tr class="{{ 'row-act' if rm.advice == 'inspect_sell' }}">
+              <td>{{ rm.name }}</td>
+              <td>{{ "{:,.0f}".format(rm.quantity_kg / 1000) }} MT<div class="muted" style="font-size:.72rem">≈ Rs. {{ "{:,.1f}".format(rm.value / 1e6) }}M at Kalimati</div></td>
+              <td><span class="lvl lvl-{{ rm.status }}">{{ {'act': 'Act now', 'watch': 'Watch', 'good': 'Good', 'no_data': 'No data'}[rm.status] }}</span></td>
+              <td>
+                {% if rm.advice == 'inspect_sell' %}<strong class="disagree">Inspect &amp; sell affected stock now</strong>
+                {% elif rm.advice == 'hold' %}Hold {{ rm.best.h // 7 }} wk (+Rs. {{ "{:,.2f}".format(rm.best.gain) }}/kg)
+                {% elif rm.advice == 'lean_sell' %}Sell as needed
+                {% elif rm.advice == 'no_signal' %}<span class="muted">No price signal</span>
+                {% else %}Sell now{% endif %}
+                {% if rm.reason and rm.advice != 'inspect_sell' %}<div class="muted" style="font-size:.72rem">{{ rm.reason }}</div>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% for rm in r.rooms if rm.advice == 'inspect_sell' %}
+          <div class="room-alert"><i class="ti ti-alert-triangle"></i> <strong>{{ rm.name }}:</strong> {{ rm.messages[0] }}
+            {% if r.action == 'hold' %}<em>The price forecast says hold, but stock in this room may not last, so quality comes first.</em>{% endif %}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if r.past %}
+      {% set pa = r.past %}{% set pb = pa.best %}
+      {% set model_hold = r.action == 'hold' %}
+      <div class="second-opinion">
+        <div class="so-head">
+          <span><i class="ti ti-history"></i> Second opinion: what past years did</span>
+          {% if pa.action == 'hold' %}<span class="advice advice-hold sm">Hold {{ pb.h // 7 }} wk</span>
+          {% else %}<span class="advice advice-sell sm">Sell now</span>{% endif %}
+        </div>
+        <div>
+          {% if pa.action == 'hold' %}
+            Over the next {{ pb.h // 7 }} week{{ 's' if pb.h > 7 }} from this date, holding paid in
+            <strong>{{ pb.paid }} of {{ pb.years }}</strong> past years (average {{ '+' if pb.gain > 0 }}{{ rs(pb.gain) }}/kg after costs).
+          {% else %}
+            From this date, the past {{ pb.years }} years' price moves don't make holding worth it
+            (best: {{ pb.h // 7 }} week{{ 's' if pb.h > 7 }}, {{ '+' if pb.gain > 0 }}{{ rs(pb.gain) }}/kg, paid in {{ pb.paid }} of {{ pb.years }} years).
+          {% endif %}
+          <span class="muted">
+            ({% for m in pb.moves_pct %}{{ m.year }}: {{ '+' if m.pct > 0 }}{{ m.pct }}%{{ ', ' if not loop.last }}{% endfor %})
+          </span>
+        </div>
+        <div class="so-foot">
+          {% if r.action == 'no_signal' %}
+            The model gives no advice for this product, so treat this as background only.
+          {% elif (pa.action == 'hold') == model_hold %}
+            <strong class="agree">Agrees with the model.</strong>
+          {% else %}
+            <strong class="disagree">Disagrees with the model</strong>, so be more careful.
+          {% endif %}
+          {% if pa.tested %}
+            In testing, following past years earned {{ '+' if pa.tested.last_years_rule > 0 }}{{ "{:,.2f}".format(pa.tested.last_years_rule) }}/kg per week;
+            the model {{ '+' if pa.tested.model > 0 }}{{ "{:,.2f}".format(pa.tested.model) }}.
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div style="position:relative;height:190px;margin:6px 0 10px">
+        <canvas id="chart-{{ r.key }}"></canvas>
+      </div>
+
+      <table class="price-table">
+        <thead><tr><th>Hold for</th><th>Likely price (range)</th><th>Gain vs sell now</th><th>Chance it pays</th></tr></thead>
+        <tbody>
+        {% for o in r.options %}
+          {% set b = r.bands[o.h|string] %}
+          <tr {% if o.h == r.best.h and r.action == 'hold' %}class="best-row"{% endif %}>
+            <td>{{ o.h // 7 }} week{{ 's' if o.h > 7 }}</td>
+            <td><strong>{{ rs(b[2], 1) }}</strong> <span class="muted">({{ "{:,.1f}".format(b[0]) }}–{{ "{:,.1f}".format(b[4]) }})</span></td>
+            {% if o.trusted %}
+            <td class="{{ 'pos' if o.gain > 0 else 'neg' }}">{{ '+' if o.gain > 0 }}{{ "{:,.2f}".format(o.gain) }}</td>
+            <td>{{ (o.p_beat * 100)|round|int }}%</td>
+            {% else %}
+            <td class="muted" colspan="2">not reliable at this horizon</td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% elif r.status == 'stale' %}
+      <p class="advice-text muted">No Kalimati price for {{ r.age_days }} days (often out of season), so there is no forecast.
+        Last price: {{ rs(r.price) }} on <span data-iso="{{ r.last_date }}">{{ r.last_date }}</span>.</p>
+    {% elif r.status == 'no_model' %}
+      <p class="advice-text muted">Click <strong>Update prices</strong> to train the forecast model.</p>
+    {% else %}
+      <p class="advice-text muted">No Kalimati prices found for this product.</p>
+    {% endif %}
+
+    <details class="cost-box">
+      <summary><i class="ti ti-adjustments"></i> Storage costs used for this product</summary>
+      <form onsubmit="saveCosts(event, '{{ r.key }}')">
+        <div class="cost-fields">
+          <label>Weight loss (% per week)<input name="loss_pct_week" type="number" step="0.01" min="0" value="{{ r.costs.loss_pct_week }}"></label>
+          <label>Holding cost (Rs./kg/day)<input name="hold_cost_day" type="number" step="0.01" min="0" value="{{ r.costs.hold_cost_day }}"></label>
+          <label>Interest (% per year)<input name="interest_pct_year" type="number" step="0.1" min="0" value="{{ r.costs.interest_pct_year }}"></label>
+          <label>Min. gain worth holding (Rs./kg)<input name="min_gain" type="number" step="0.1" min="0" value="{{ r.costs.min_gain }}"></label>
+        </div>
+        <button class="btn-secondary" type="submit">Save</button>
+      </form>
+    </details>
+  </div>
+{% endfor %}
+</div>
+
+{% if metrics %}
+<div class="card" style="margin-top:20px">
+  <div class="card-title">How accurate has this been? (tested on past years)</div>
+  <p class="muted" style="font-size:.84rem;margin:0 0 12px">
+    Each year was predicted using a model trained only on earlier years, as if it were running live at the time.
+    "Average error" is how far the middle forecast was from the real Kalimati price.
+    Two simple guesses are shown for comparison: <em>no change</em> (the price stays where it is today) and
+    <em>same as past years</em> (the price moves the way it did over the same weeks in the last 3 years).
+  </p>
+  <div class="table-wrapper">
+  <table class="price-table">
+    <thead><tr>
+      <th>Product</th><th>Ahead</th><th>Average error</th><th>No change</th><th>Same as past years</th>
+      <th>Direction right*</th><th>Real price inside 80% range</th>
+    </tr></thead>
+    <tbody>
+    {% for m in metrics.forecast %}
+      {% set best = [m.mae_model, m.mae_no_change, m.mae_last_years]|min %}
+      <tr>
+        <td>{{ m.label }}</td><td>{{ m.h // 7 }} wk</td>
+        <td class="{{ 'win' if m.mae_model == best }}">{{ rs(m.mae_model) }}</td>
+        <td class="{{ 'win' if m.mae_no_change == best and m.mae_model != best }}">{{ rs(m.mae_no_change) }}</td>
+        <td class="{{ 'win' if m.mae_last_years == best and m.mae_model != best }}">{{ rs(m.mae_last_years) }}</td>
+        <td>{{ (m.direction_big_moves ~ '%') if m.direction_big_moves is not none else '—' }}</td>
+        <td>{{ m.coverage_80 }}%</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted" style="font-size:.78rem;margin-top:6px">
+    * On days the model predicted a move and the price really moved more than 5%. Green = the most accurate of the three.
+    Hold advice is only shown for a product and horizon where the model beat "no change" in this test.
+    The weekly results below include the apple hold calls from the test, which lost money; that's why apples get no hold advice.
+  </p>
+
+  {% if metrics.decision %}
+  <div class="card-title" style="margin-top:18px">If we had followed the advice once a week</div>
+  <p class="muted" style="font-size:.84rem;margin:0 0 12px">
+    Average extra earnings per kg per week compared with selling that day, after weight loss and the default storage costs.
+    "Perfect hindsight" is the most anyone could have made knowing future prices.
+  </p>
+  <div class="table-wrapper">
+  <table class="price-table">
+    <thead><tr><th>Product</th><th>Weeks tested</th><th>Said hold</th><th>Holds that paid</th>
+      <th>This model</th><th>Always hold 4 weeks</th><th>Follow past years</th><th>Perfect hindsight</th></tr></thead>
+    <tbody>
+    {% for d in metrics.decision %}
+      <tr>
+        <td>{{ d.label }}</td><td>{{ d.weeks }}</td><td>{{ d.hold_weeks }}</td>
+        <td>{{ (d.hold_win_rate ~ '%') if d.hold_win_rate is not none else '—' }}</td>
+        {% for k in ['model', 'always_hold_28', 'last_years_rule', 'perfect_hindsight'] %}
+          {% set v = d.avg_gain_per_week[k] %}
+          <td class="{{ 'pos' if v > 0 else ('neg' if v < 0) }}">{{ '+' if v > 0 }}{{ "{:,.2f}".format(v) }}</td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  <p class="muted" style="font-size:.78rem;margin-top:10px">
+    Kalimati prices are Kathmandu wholesale prices; your own selling prices move with them but are not the same.
+    Data: {{ "{:,}".format(data_status.raw_rows) }} price rows since 2013.
+    Model trained {{ train_info.trained_at[:10] if train_info else '—' }} · last tested {{ metrics.evaluated_at[:10] }}.
+  </p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PRICE_RESULTS = {{ results|tojson }};
+
+function fmtDate(iso) {
+  if (USE_BS_CALENDAR && typeof NepaliCal !== 'undefined') {
+    const bs = NepaliCal.adToBS(iso);
+    if (bs) return `${bs.day} ${NepaliCal.MONTHS_EN[bs.month - 1].slice(0, 3)}`;
+  }
+  return formatDisplayDate(iso).replace(/ \d{4}$/, '');
+}
+
+function addDays(iso, n) {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function drawPriceChart(r) {
+  const el = document.getElementById('chart-' + r.key);
+  if (!el || !r.history) return;
+  const labels = [...r.history.dates];
+  const actual = [...r.history.prices];
+  const last = r.last_date;
+  const n0 = labels.length - 1;
+  for (let i = 1; i <= 28; i++) { labels.push(addDays(last, i)); actual.push(null); }
+  const series = idx => {
+    const out = labels.map(() => null);
+    out[n0] = r.price;
+    for (const h of Object.keys(r.bands)) out[n0 + Number(h)] = r.bands[h][idx];
+    return out;
+  };
+  new Chart(el, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Kalimati price', data: actual, borderColor: '#334155', borderWidth: 1.5, pointRadius: 0 },
+        { label: 'Low (10%)', data: series(0), borderWidth: 0, pointRadius: 0, spanGaps: true },
+        { label: 'High (90%)', data: series(4), borderWidth: 0, pointRadius: 0, spanGaps: true,
+          fill: '-1', backgroundColor: 'rgba(37,99,235,0.12)' },
+        { label: 'Q25', data: series(1), borderWidth: 0, pointRadius: 0, spanGaps: true },
+        { label: 'Q75', data: series(3), borderWidth: 0, pointRadius: 0, spanGaps: true,
+          fill: '-1', backgroundColor: 'rgba(37,99,235,0.22)' },
+        { label: 'Forecast (middle)', data: series(2), borderColor: '#2563eb', borderWidth: 2,
+          borderDash: [5, 4], pointRadius: ctx => ctx.raw === null ? 0 : 2.5, spanGaps: true },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          filter: item => item.raw !== null && ['Kalimati price', 'Forecast (middle)', 'Low (10%)', 'High (90%)'].includes(item.dataset.label),
+          callbacks: {
+            title: items => fmtDate(items[0].label),
+            label: item => `${item.dataset.label}: Rs. ${item.raw.toFixed(1)}`,
+          },
+        },
+      },
+      scales: {
+        x: { ticks: { maxTicksLimit: 7, callback(v) { return fmtDate(this.getLabelForValue(v)); } }, grid: { display: false } },
+        y: { ticks: { callback: v => 'Rs. ' + v } },
+      },
+    },
+  });
+}
+PRICE_RESULTS.filter(r => r.status === 'ok').forEach(drawPriceChart);
+
+async function updatePrices() {
+  const btn = document.getElementById('btn-update');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="ti ti-loader-2"></i> Updating… (about a minute)';
+  try {
+    const res = await fetch('/prices/update', { method: 'POST' });
+    const j = await res.json();
+    showToast((j.success ? '✓ ' : '✗ ') + j.message, j.success ? 'success' : 'error');
+    if (j.success) setTimeout(() => location.reload(), 800);
+  } catch (e) {
+    showToast('✗ Could not reach the app', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="ti ti-refresh"></i> Update prices';
+  }
+}
+
+async function saveCosts(e, key) {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target).entries());
+  const res = await fetch('/prices/costs/' + key, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const j = await res.json();
+  showToast((j.success ? '✓ ' : '✗ ') + j.message, j.success ? 'success' : 'error');
+  if (j.success) setTimeout(() => location.reload(), 500);
+}
+</script>
+{% endblock %}

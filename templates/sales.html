@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block title %}Sales — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-currency-rupee"></i> Sales</div>
+    <div class="page-subtitle">All product sales to customers</div>
+  </div>
+  <button class="btn-primary" onclick="openModal('modal-sale')">
+    <i class="ti ti-plus"></i> New Sale
+  </button>
+</div>
+
+<!-- ── Receivables Summary ────────────────────────────────────── -->
+{% if total_receivables > 0 %}
+<div class="card recv-banner" style="margin-bottom:16px;border-color:var(--amber,#f59e0b)">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+    <div>
+      <div style="font-weight:700;font-size:1rem;color:var(--amber-dark,#b45309)">
+        <i class="ti ti-clock-dollar"></i> Outstanding Credit Sales
+      </div>
+      <div style="font-size:.82rem;color:var(--text-muted);margin-top:2px">
+        Customers owe you — click Collect to record payment
+      </div>
+    </div>
+    <div style="font-size:1.6rem;font-weight:800;color:var(--amber-dark,#b45309)">
+      Rs. {{ "{:,.0f}".format(total_receivables) }}
+    </div>
+  </div>
+  {% if receivables %}
+  <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px">
+    {% for r in receivables %}
+    <span class="badge badge-amber" style="font-size:.82rem;padding:4px 10px">
+      {{ r.customer_name }} — Rs. {{ "{:,.0f}".format(r.total_outstanding) }}
+      <span class="text-muted" style="font-size:.75rem">({{ r.num_invoices }} invoice{{ 's' if r.num_invoices != 1 }})</span>
+    </span>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Filters -->
+<div class="filter-bar">
+  <form method="get" style="display:contents">
+    <div class="form-group">
+      <label>Product</label>
+      <select name="product_id" onchange="this.form.submit()">
+        <option value="">All products</option>
+        {% for p in products %}
+        <option value="{{ p.id }}" {% if filters.product_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Customer</label>
+      <select name="customer_id" onchange="this.form.submit()">
+        <option value="">All customers</option>
+        {% for c in customers %}
+        <option value="{{ c.id }}" {% if filters.customer_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>From</label>
+      <input type="date" name="start_date" value="{{ filters.start_date or '' }}" onchange="this.form.submit()" />
+    </div>
+    <div class="form-group">
+      <label>To</label>
+      <input type="date" name="end_date" value="{{ filters.end_date or '' }}" onchange="this.form.submit()" />
+    </div>
+  </form>
+</div>
+
+<!-- Table -->
+<div class="card">
+  {% if sales %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Product</th>
+          <th>Customer</th>
+          <th>Qty (kg)</th>
+          <th>Price / kg</th>
+          <th>Revenue</th>
+          <th>Profit</th>
+          <th>Payment</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sales %}
+        <tr>
+          <td>{{ s.date }}</td>
+          <td><strong>{{ s.product_name }}</strong></td>
+          <td>{{ s.customer_name or '—' }}</td>
+          <td>{{ s.quantity_kg }}</td>
+          <td>Rs. {{ "{:,.2f}".format(s.price_per_kg) }}</td>
+          <td>Rs. {{ "{:,.0f}".format(s.total_revenue_npr) }}</td>
+          <td class="{% if (s.profit_npr or 0) >= 0 %}text-profit{% else %}text-loss{% endif %}">
+            Rs. {{ "{:,.0f}".format(s.profit_npr or 0) }}
+          </td>
+          <td>
+            {% if s.payment_method == 'credit' %}
+              {% if s.outstanding_npr <= 0 %}
+                <span class="badge badge-green">Paid</span>
+              {% elif s.collected_npr > 0 %}
+                <span class="badge badge-amber">Partial</span>
+              {% else %}
+                <span class="badge badge-red">Credit</span>
+              {% endif %}
+            {% else %}
+              <span class="badge badge-gray">{{ s.payment_method or 'cash' }}</span>
+            {% endif %}
+          </td>
+          <td style="white-space:nowrap">
+            {% if s.payment_method == 'credit' and s.outstanding_npr > 0.009 %}
+            <button class="btn-sm btn-secondary"
+                    onclick='openCollect({{ s.id }}, {{ s.outstanding_npr }}, "{{ s.customer_name or "" }}", {{ s.total_revenue_npr }}, "{{ s.date }}")'>
+              <i class="ti ti-cash"></i> Collect
+            </button>
+            {% endif %}
+            <button class="btn-icon btn-danger btn-sm" onclick="deleteSale({{ s.id }})">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% if s.payment_method == 'credit' and s.collected_npr > 0 %}
+        <tr class="recv-history-row">
+          <td colspan="9" style="padding:4px 16px 8px;background:var(--bg);font-size:.8rem;color:var(--text-muted)">
+            <i class="ti ti-circle-check" style="color:var(--green)"></i>
+            Collected so far: Rs. {{ "{:,.0f}".format(s.collected_npr) }}
+            &nbsp;·&nbsp;
+            Outstanding: Rs. {{ "{:,.0f}".format(s.outstanding_npr) }}
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-currency-rupee"></i>
+    <p>No sales recorded yet.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── Collect Payment Modal ──────────────────────────────────── -->
+<div class="modal hidden" id="modal-collect">
+  <div class="modal-header">
+    <h3><i class="ti ti-cash"></i> Collect Payment</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-collect" onsubmit="submitCollect(event)">
+    <input type="hidden" id="collect-sale-id" />
+    <div id="collect-info" style="background:var(--bg);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:.88rem;color:var(--text-muted)"></div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Amount to Collect (Rs.) <span class="required">*</span></label>
+        <input type="number" name="amount_paid" id="collect-amount"
+               step="1" min="1" required />
+        <small id="collect-outstanding-hint" style="color:var(--amber-dark,#b45309)"></small>
+      </div>
+      <div class="form-group">
+        <label>Payment Date</label>
+        <input type="date" name="payment_date" id="collect-date" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Payment Mode</label>
+        <select name="payment_mode">
+          <option value="cash">Cash</option>
+          <option value="bank">Bank Transfer</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <input type="text" name="notes" placeholder="Optional" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary"><i class="ti ti-circle-check"></i> Confirm Collection</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+async function deleteSale(id) {
+  if (!confirm('Delete this sale? Stock will be restored.')) return;
+  const res = await fetch(`/sales/delete/${id}`, {method:'POST'});
+  const j = await res.json();
+  if (j.success) { showToast('✓ ' + j.message); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+
+function openCollect(saleId, outstanding, customerName, totalRevenue, saleDate) {
+  document.getElementById('collect-sale-id').value = saleId;
+  document.getElementById('collect-amount').value  = Math.round(outstanding);
+  document.getElementById('collect-amount').max    = Math.round(outstanding);
+  const collectDateEl = document.getElementById('collect-date');
+  collectDateEl.value = TODAY;
+  collectDateEl.dispatchEvent(new Event('change', { bubbles: true }));
+  document.getElementById('collect-outstanding-hint').textContent =
+    `Outstanding: Rs. ${Math.round(outstanding).toLocaleString('en-IN')}`;
+  document.getElementById('collect-info').innerHTML =
+    `<strong>${customerName || 'Unknown'}</strong> &nbsp;·&nbsp; Sale on ${saleDate}` +
+    `<br>Invoice total: Rs. ${Math.round(totalRevenue).toLocaleString('en-IN')}`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+  document.getElementById('modal-collect').classList.remove('hidden');
+}
+
+async function submitCollect(e) {
+  e.preventDefault();
+  const saleId = document.getElementById('collect-sale-id').value;
+  const data   = Object.fromEntries(new FormData(e.target));
+  const res    = await fetch(`/sales/collect/${saleId}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(data),
+  });
+  const j = await res.json();
+  if (j.success) { showToast('✓ ' + j.message); closeAllModals(); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}

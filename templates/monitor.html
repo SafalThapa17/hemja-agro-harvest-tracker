@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Cold Rooms — Harvest Tracker{% endblock %}
+
+{% macro band(b, unit) -%}
+  {%- if b[0] is none %}below {{ b[1] }}{% elif b[1] is none %}above {{ b[0] }}{% else %}{{ b[0] }} to {{ b[1] }}{% endif %} {{ unit }}
+{%- endmacro %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-temperature-snow"></i> Cold Rooms</div>
+    <div class="page-subtitle">Temperature, humidity and gases in each chamber, and what they mean for the stock</div>
+  </div>
+  <button class="btn-secondary" onclick="resetDemo()"><i class="ti ti-refresh"></i> Reset demo data</button>
+</div>
+
+<div class="demo-banner">
+  <i class="ti ti-flask"></i>
+  <div><strong>Demo data.</strong> The facility has no sensors yet, so these readings are simulated every 15 minutes.
+  Chamber 2 is set up to develop early rot, and Chamber 5 an ethylene build-up. Real sensors can send readings to
+  <code>POST /monitor/api/readings</code>, and nothing else needs to change.</div>
+</div>
+
+<div class="stock-note">
+  <i class="ti ti-building-warehouse"></i>
+  <span><strong>{{ "{:,.0f}".format(total_kg / 1000) }} MT</strong> in store of {{ "{:,.0f}".format(capacity_kg / 1000) }} MT capacity.
+  {% if stock.source == 'records' %}
+    Room stock comes from your records: own stock on <a href="{{ url_for('inventory.index') }}">Inventory</a> plus farmers' sacks still on
+    <a href="{{ url_for('storage.index') }}">Storage</a>, split across the rooms set for each product.
+  {% else %}
+    Room quantities are entered by hand (no stock records yet). Once purchases or farmer storage are recorded, they are worked out automatically.
+  {% endif %}
+  {% for k, kg in stock.unassigned.items() %}<br><strong class="disagree">{{ series[k].label }} ({{ "{:,.0f}".format(kg / 1000) }} MT) has no room.</strong> Set a room to this product.{% endfor %}
+  </span>
+</div>
+
+<div class="stats-grid" style="margin-bottom:20px">
+  <div class="stat-card {% if counts.act %}stat-loss{% endif %}">
+    <div class="stat-label"><i class="ti ti-alert-triangle"></i> Act now</div>
+    <div class="stat-value">{{ counts.act }}</div><div class="stat-sub">rooms needing inspection</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label"><i class="ti ti-eye"></i> Watch</div>
+    <div class="stat-value">{{ counts.watch }}</div><div class="stat-sub">rooms drifting from target</div>
+  </div>
+  <div class="stat-card stat-profit">
+    <div class="stat-label"><i class="ti ti-circle-check"></i> Good</div>
+    <div class="stat-value">{{ counts.good }}</div><div class="stat-sub">rooms on target</div>
+  </div>
+</div>
+
+<div class="room-grid">
+{% for r in rooms %}
+  {% set a = r.assessment %}
+  <div class="card room-card room-{{ a.status }}">
+    <div class="price-card-head">
+      <div>
+        <div class="card-title" style="margin-bottom:2px">{{ r.name }}</div>
+        <div class="price-sub">
+          {% if r.contents %}
+            {% for k, v in r.contents.items() %}{{ series[k].label }} {{ "{:,.0f}".format((v.own + v.farmers) / 1000) }} MT{% if v.farmers >= 500 %} <span class="muted">(farmers {{ "{:,.0f}".format(v.farmers / 1000) }})</span>{% endif %}{{ " · " if not loop.last }}{% endfor %}
+          {% else %}{{ series[r.series_key].label }} · empty{% endif %}
+          · {{ "{:.0%}".format(r.quantity_kg / r.capacity_kg) }} full
+          <a href="#" onclick="editRoom({{ r.id }}, '{{ r.series_key }}', {{ r.quantity_kg|round|int }});return false" title="Edit"><i class="ti ti-pencil"></i></a>
+        </div>
+      </div>
+      {% if a.status == 'act' %}<span class="advice advice-act"><i class="ti ti-alert-triangle"></i> Act now</span>
+      {% elif a.status == 'watch' %}<span class="advice advice-lean"><i class="ti ti-eye"></i> Watch</span>
+      {% elif a.status == 'good' %}<span class="advice advice-hold"><i class="ti ti-circle-check"></i> Good</span>
+      {% else %}<span class="advice advice-none">No data</span>{% endif %}
+    </div>
+
+    <ul class="room-msgs">{% for m in a.messages %}<li>{{ m }}</li>{% endfor %}</ul>
+
+    <div class="chips">
+    {% for key, meta in metrics.items() if a.metrics.get(key) %}
+      {% set m = a.metrics[key] %}
+      <div class="chip chip-{{ m.level }}" title="Target: {{ band(m.ideal, meta.unit) }} · Source: {{ m.src }}">
+        <div class="chip-label">{{ meta.label }}</div>
+        <div class="chip-val">{{ ("{:,.0f}" if key == 'co2_ppm' else "{:,.1f}").format(m.value) }} <span>{{ meta.unit }}</span></div>
+        {% if m.change_3d and (m.change_3d >= 1.5 or m.change_3d <= 0.67) and key in ['co2_ppm','voc_ppm','ethylene_ppm'] %}
+          <div class="chip-trend">{{ "{:.1f}".format(m.change_3d) }}× in 3 days</div>
+        {% endif %}
+      </div>
+    {% endfor %}
+    </div>
+
+    <div style="position:relative;height:150px;margin-top:10px"><canvas id="room-chart-{{ r.id }}"></canvas></div>
+    <div class="muted" style="font-size:.72rem;margin-top:4px">Last 3 days · latest reading <span data-iso-dt="{{ a.as_of }}">{{ a.as_of|replace('T', ' ') }}</span></div>
+  </div>
+{% endfor %}
+</div>
+
+<div class="card" style="margin-top:20px">
+  <div class="card-title">Target ranges used</div>
+  <p class="muted" style="font-size:.84rem;margin:0 0 10px">
+    A reading inside the target is <span class="lvl lvl-good">good</span>, a little outside is
+    <span class="lvl lvl-watch">watch</span>, and further out is <span class="lvl lvl-act">act</span>.
+    Each room is rated on the median of the last 2 hours, so a short spike such as a defrost cycle doesn't raise an alarm.
+    CO₂, rot gases or ethylene doubling in 3 days also counts as <em>watch</em>, even inside the range.
+    Ranges marked "ours" are levels we set where published guidance gives no number.
+  </p>
+  <div class="table-wrapper">
+  <table class="price-table">
+    <thead><tr><th>Reading</th><th>Seed potato: target</th><th>Watch up to</th><th>Apple (Fuji): target</th><th>Watch up to</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for key, meta in metrics.items() %}
+      {% set p, ap = profiles.potato[key], profiles.apple[key] %}
+      <tr>
+        <td>{{ meta.label }}</td>
+        <td>{{ band(p.ideal, meta.unit) }}</td><td class="muted">{{ band(p.watch, meta.unit) }}</td>
+        <td>{{ band(ap.ideal, meta.unit) }}</td><td class="muted">{{ band(ap.watch, meta.unit) }}</td>
+        <td class="muted" style="font-size:.76rem">{{ p.src }}{% if ap.src != p.src %}; {{ ap.src }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted" style="font-size:.76rem;margin-top:8px">
+    Sources: UC IPM potato storage; University of Idaho; FAO; Agriculture and Agri-Food Canada; AHDB (potato store CO₂);
+    UC Davis Postharvest (apples, Fuji internal browning); University of Maryland Extension (CO₂ injury);
+    University of Warwick / AHDB (gas sensors for early soft rot detection).
+  </p>
+</div>
+
+<div class="modal hidden" id="modal-room">
+  <div class="modal-header"><span><i class="ti ti-pencil"></i> Edit room</span>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button></div>
+  <form onsubmit="saveRoom(event)">
+    <input type="hidden" id="room-id">
+    <div class="form-group"><label>Product stored</label>
+      <select id="room-series">{% for k, s in series.items() %}<option value="{{ k }}">{{ s.label }}</option>{% endfor %}</select></div>
+    {% if stock.source == 'records' %}
+    <p class="muted" style="font-size:.8rem">Quantity is worked out from Inventory and Storage records.</p>
+    <input id="room-qty" type="hidden" value="">
+    {% else %}
+    <div class="form-group"><label>Quantity (kg)</label><input id="room-qty" type="number" min="0" step="100"></div>
+    {% endif %}
+    <div class="modal-footer"><button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button class="btn-primary" type="submit">Save</button></div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ROOMS = {{ rooms|tojson }};
+const LINE = {
+  co2_ppm:      { label: 'CO₂ (ppm)', color: '#2563eb', axis: 'y' },
+  voc_ppm:      { label: 'Rot gases (ppm)', color: '#dc2626', axis: 'y1' },
+  ethylene_ppm: { label: 'Ethylene (ppm)', color: '#d97706', axis: 'y1' },
+  temp_c:       { label: 'Temp (°C)', color: '#0f766e', axis: 'y1' },
+};
+
+function fmtTs(ts) {
+  const d = ts.slice(0, 10), t = ts.slice(11, 16);
+  return `${formatDisplayDate(d).replace(/ \d{4}$/, '')} ${t}`;
+}
+document.querySelectorAll('[data-iso-dt]').forEach(el => el.textContent = fmtTs(el.dataset.isoDt));
+
+ROOMS.forEach(r => {
+  const el = document.getElementById('room-chart-' + r.id);
+  if (!el || !r.chart.ts.length) return;
+  new Chart(el, {
+    type: 'line',
+    data: {
+      labels: r.chart.ts,
+      datasets: Object.entries(LINE).map(([k, s]) => ({
+        label: s.label, data: r.chart[k], borderColor: s.color, borderWidth: 1.5,
+        pointRadius: 0, yAxisID: s.axis, tension: 0.2,
+      })),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { boxWidth: 10, font: { size: 10 } } },
+        tooltip: { callbacks: { title: items => fmtTs(items[0].label) } },
+      },
+      scales: {
+        x: { ticks: { maxTicksLimit: 4, maxRotation: 0, callback(v) { return fmtTs(this.getLabelForValue(v)); } }, grid: { display: false } },
+        y: { position: 'left', title: { display: true, text: 'CO₂ ppm', font: { size: 10 } } },
+        y1: { position: 'right', grid: { display: false }, title: { display: true, text: 'others', font: { size: 10 } } },
+      },
+    },
+  });
+});
+
+function editRoom(id, key, qty) {
+  document.getElementById('room-id').value = id;
+  document.getElementById('room-series').value = key;
+  {% if stock.source != 'records' %}document.getElementById('room-qty').value = qty;{% endif %}
+  document.getElementById('modal-overlay').classList.remove('hidden');
+  document.getElementById('modal-room').classList.remove('hidden');
+}
+
+async function saveRoom(e) {
+  e.preventDefault();
+  const id = document.getElementById('room-id').value;
+  const res = await fetch('/monitor/rooms/' + id, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ series_key: document.getElementById('room-series').value,
+                           quantity_kg: document.getElementById('room-qty').value }),
+  });
+  const j = await res.json();
+  showToast((j.success ? '✓ ' : '✗ ') + j.message, j.success ? 'success' : 'error');
+  if (j.success) setTimeout(() => location.reload(), 500);
+}
+
+async function resetDemo() {
+  if (!confirm('Reset the demo rooms and regenerate 14 days of simulated readings?')) return;
+  const res = await fetch('/monitor/simulate', { method: 'POST' });
+  const j = await res.json();
+  showToast((j.success ? '✓ ' : '✗ ') + j.message, j.success ? 'success' : 'error');
+  if (j.success) setTimeout(() => location.reload(), 600);
+}
+</script>
+{% endblock %}

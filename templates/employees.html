@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Employees — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-users"></i> Employees</div>
+    <div class="page-subtitle">Staff roster and wage payments</div>
+  </div>
+  <div style="display:flex;gap:10px">
+    <button class="btn-secondary" onclick="openModal('modal-wage')">
+      <i class="ti ti-plus"></i> Log Wage Payment
+    </button>
+    <button class="btn-primary" onclick="openAddEmployee()">
+      <i class="ti ti-plus"></i> Add Employee
+    </button>
+  </div>
+</div>
+
+<!-- Employee Cards -->
+<div class="employee-grid" style="margin-bottom:24px">
+  {% for emp in employees %}
+  <div class="employee-card {% if not emp.is_active %}inactive{% endif %}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div class="employee-name">{{ emp.name }}</div>
+        <div class="employee-role">{{ emp.role or 'No role set' }}</div>
+      </div>
+      {% if emp.is_active %}
+      <span class="badge badge-green">Active</span>
+      {% else %}
+      <span class="badge badge-gray">Inactive</span>
+      {% endif %}
+    </div>
+    <div class="employee-wage">
+      Rs. {{ "{:,.0f}".format(emp.daily_wage_npr) }}
+      <span style="font-size:.8rem;font-weight:500;color:var(--text-muted)">
+        / {{ 'month' if emp.pay_type == 'monthly' else 'day' }}
+      </span>
+      <span class="badge {% if emp.pay_type == 'monthly' %}badge-blue{% else %}badge-amber{% endif %}"
+            style="margin-left:6px;font-size:.7rem">
+        {{ 'Monthly' if emp.pay_type == 'monthly' else 'Daily' }}
+      </span>
+    </div>
+    {% if emp.phone %}<div class="text-muted" style="font-size:.8rem;margin-top:4px">📞 {{ emp.phone }}</div>{% endif %}
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn-secondary btn-sm" onclick='editEmployee({{ emp|tojson }})'>
+        <i class="ti ti-pencil"></i> Edit
+      </button>
+      <button class="btn-danger btn-sm" onclick="deleteEmployee({{ emp.id }}, '{{ emp.name }}')">
+        <i class="ti ti-trash"></i> Delete
+      </button>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty-state" style="grid-column:1/-1">
+    <i class="ti ti-users"></i>
+    <p>No employees added yet.</p>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Wage Payment History -->
+<div class="card">
+  <div class="card-title">Wage Payment History</div>
+  {% if payments %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Employee</th>
+          <th>Role</th>
+          <th>Period</th>
+          <th>Amount Paid</th>
+          <th>Notes</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td>{{ p.payment_date }}</td>
+          <td><strong>{{ p.employee_name }}</strong></td>
+          <td class="text-muted">{{ p.role or '—' }}</td>
+          <td>
+            {{ p.days_worked }}
+            <span class="text-muted" style="font-size:.8rem">
+              {{ 'month(s)' if p.pay_type == 'monthly' else 'day(s)' }}
+            </span>
+          </td>
+          <td><strong>Rs. {{ "{:,.0f}".format(p.total_amount_npr) }}</strong></td>
+          <td class="text-muted">{{ p.notes or '—' }}</td>
+          <td>
+            <button class="btn-icon btn-danger btn-sm" title="Delete payment"
+                    onclick="deleteWage({{ p.id }}, '{{ p.employee_name }}', {{ p.total_amount_npr }})">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-coin"></i>
+    <p>No wage payments recorded yet.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Add/Edit Employee Modal -->
+<div class="modal hidden" id="modal-employee">
+  <div class="modal-header">
+    <h3 id="emp-modal-title"><i class="ti ti-user-plus"></i> Add Employee</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <form id="form-employee" onsubmit="submitEmployee(event)">
+    <input type="hidden" id="emp-id" name="id" value="" />
+    <div class="form-row">
+      <div class="form-group">
+        <label>Full Name <span class="required">*</span></label>
+        <input type="text" name="name" id="emp-name" required />
+      </div>
+      <div class="form-group">
+        <label>Role</label>
+        <select name="role" id="emp-role">
+          <option value="">— Select role —</option>
+          <option>Loader</option>
+          <option>Grader</option>
+          <option>Driver</option>
+          <option>Supervisor</option>
+          <option>Other</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Pay Type</label>
+        <select name="pay_type" id="emp-pay-type" onchange="toggleEmpPayType()">
+          <option value="daily">Daily</option>
+          <option value="monthly">Monthly</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label id="emp-wage-label">Daily Wage (Rs.) <span class="required">*</span></label>
+        <input type="number" name="daily_wage_npr" id="emp-wage" step="0.01" min="0" required />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Phone</label>
+        <input type="text" name="phone" id="emp-phone" placeholder="Optional" />
+      </div>
+      <div class="form-group"></div>
+    </div>
+    <div id="emp-active-row" class="form-group hidden">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" name="is_active" id="emp-is-active" style="width:auto" checked />
+        Employee is active
+      </label>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+      <button type="submit" class="btn-primary" id="emp-submit-btn">Add Employee</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+function toggleEmpPayType() {
+  const type = document.getElementById('emp-pay-type').value;
+  document.getElementById('emp-wage-label').innerHTML =
+    type === 'monthly'
+      ? 'Monthly Salary (Rs.) <span class="required">*</span>'
+      : 'Daily Wage (Rs.) <span class="required">*</span>';
+}
+
+function openAddEmployee() {
+  document.getElementById('emp-modal-title').innerHTML = '<i class="ti ti-user-plus"></i> Add Employee';
+  document.getElementById('emp-submit-btn').textContent = 'Add Employee';
+  document.getElementById('form-employee').reset();
+  document.getElementById('emp-id').value = '';
+  document.getElementById('emp-pay-type').value = 'daily';
+  toggleEmpPayType();
+  document.getElementById('emp-active-row').classList.add('hidden');
+  document.getElementById('modal-employee').classList.remove('hidden');
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function editEmployee(emp) {
+  document.getElementById('emp-modal-title').innerHTML = '<i class="ti ti-pencil"></i> Edit Employee';
+  document.getElementById('emp-submit-btn').textContent = 'Save Changes';
+  document.getElementById('emp-id').value = emp.id;
+  document.getElementById('emp-name').value = emp.name;
+  document.getElementById('emp-role').value = emp.role || '';
+  document.getElementById('emp-pay-type').value = emp.pay_type || 'daily';
+  toggleEmpPayType();
+  document.getElementById('emp-wage').value = emp.daily_wage_npr;
+  document.getElementById('emp-phone').value = emp.phone || '';
+  document.getElementById('emp-is-active').checked = !!emp.is_active;
+  document.getElementById('emp-active-row').classList.remove('hidden');
+  document.getElementById('modal-employee').classList.remove('hidden');
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+async function deleteEmployee(id, name) {
+  if (!confirm(`Delete employee "${name}"?\n\nBlocked if they have wage payments on record — delete those first.`)) return;
+  const res = await fetch(`/employees/delete/${id}`, { method: 'POST' });
+  const j = await res.json();
+  if (j.success) { showToast(`✓ "${name}" deleted`); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+
+async function deleteWage(id, name, amount) {
+  if (!confirm(`Delete wage payment of Rs. ${Math.round(amount).toLocaleString()} for ${name}?`)) return;
+  const res = await fetch(`/employees/wage/delete/${id}`, { method: 'POST' });
+  const j = await res.json();
+  if (j.success) { showToast('✓ ' + j.message); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+
+async function submitEmployee(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  data.is_active = form.querySelector('[name=is_active]')?.checked ? 1 : 0;
+  const id = data.id; delete data.id;
+  const url = id ? `/employees/update/${id}` : '/employees/add';
+  const res = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+  const j = await res.json();
+  if (j.success) { showToast('✓ ' + j.message); closeAllModals(); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}

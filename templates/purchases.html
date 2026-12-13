@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Purchases — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-shopping-cart"></i> Purchases</div>
+    <div class="page-subtitle">All product purchases from suppliers</div>
+  </div>
+  <button class="btn-primary" onclick="openModal('modal-purchase')">
+    <i class="ti ti-plus"></i> New Purchase
+  </button>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar">
+  <form method="get" style="display:contents">
+    <div class="form-group">
+      <label>Product</label>
+      <select name="product_id" onchange="this.form.submit()">
+        <option value="">All products</option>
+        {% for p in products %}
+        <option value="{{ p.id }}" {% if filters.product_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Supplier</label>
+      <select name="supplier_id" onchange="this.form.submit()">
+        <option value="">All suppliers</option>
+        {% for s in suppliers %}
+        <option value="{{ s.id }}" {% if filters.supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>From</label>
+      <input type="date" name="start_date" value="{{ filters.start_date or '' }}" onchange="this.form.submit()" />
+    </div>
+    <div class="form-group">
+      <label>To</label>
+      <input type="date" name="end_date" value="{{ filters.end_date or '' }}" onchange="this.form.submit()" />
+    </div>
+    {% if filters.product_id or filters.supplier_id or filters.start_date or filters.end_date %}
+    <div class="form-group" style="justify-content:flex-end">
+      <label>&nbsp;</label>
+      <a href="/purchases/" class="btn-secondary btn-sm">Clear</a>
+    </div>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Table -->
+<div class="card">
+  {% if purchases %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Product</th>
+          <th>Supplier</th>
+          <th>Qty (kg)</th>
+          <th>Price / kg</th>
+          <th>Total Cost</th>
+          <th>Payment</th>
+          <th>Notes</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in purchases %}
+        <tr>
+          <td>{{ p.date }}</td>
+          <td><strong>{{ p.product_name }}</strong></td>
+          <td>{{ p.supplier_name or '—' }}</td>
+          <td>{{ p.quantity_kg }}</td>
+          <td>Rs. {{ "{:,.2f}".format(p.price_per_kg) }}</td>
+          <td><strong>Rs. {{ "{:,.0f}".format(p.total_cost_npr) }}</strong></td>
+          <td><span class="badge badge-gray">{{ p.payment_method or 'cash' }}</span></td>
+          <td class="text-muted">{{ p.notes or '—' }}</td>
+          <td>
+            <button class="btn-icon btn-danger btn-sm" title="Delete"
+                    onclick="deletePurchase({{ p.id }})">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-shopping-cart"></i>
+    <p>No purchases recorded yet.<br>Click <strong>New Purchase</strong> to add your first entry.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+async function deletePurchase(id) {
+  if (!confirm('Delete this purchase? Stock will be reversed.')) return;
+  const res = await fetch(`/purchases/delete/${id}`, {method:'POST'});
+  const j = await res.json();
+  if (j.success) { showToast('✓ ' + j.message); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}

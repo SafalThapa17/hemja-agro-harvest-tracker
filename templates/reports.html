@@ -1,0 +1,408 @@
+{% extends "base.html" %}
+{% block title %}Reports — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-chart-bar"></i> Reports</div>
+    <div class="page-subtitle">Business analytics and summaries</div>
+  </div>
+  <a href="{{ url_for('reports.export_csv', report=report, start_date=start_date, end_date=end_date) }}"
+     class="btn-secondary">
+    <i class="ti ti-download"></i> Export CSV
+  </a>
+</div>
+
+<!-- ── Period Quick-Select ──────────────────────────────────────── -->
+<div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+  <div class="period-bar" style="margin-bottom:0">
+    {% set presets = [
+      ('this_month',   'This Month'),
+      ('last_month',   'Last Month'),
+      ('last_3_months','Last 3 Months'),
+      ('last_6_months','Last 6 Months'),
+      ('this_fy',      'This Fiscal Year'),
+      ('last_fy',      'Last Fiscal Year'),
+    ] %}
+    {% for key, label in presets %}
+    <a href="?report={{ report }}&period={{ key }}{% if compare %}&compare={{ compare }}{% endif %}"
+       class="period-btn {% if period == key %}active{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <!-- YOY toggle — visually separate so it's impossible to miss -->
+  <a href="?report={{ report }}&start_date={{ start_date }}&end_date={{ end_date }}&compare={% if compare == 'yoy' %}{% else %}yoy{% endif %}{% if period %}&period={{ period }}{% endif %}"
+     class="yoy-toggle {% if compare == 'yoy' %}yoy-on{% endif %}">
+    <i class="ti ti-arrows-exchange"></i>
+    {% if compare == 'yoy' %}
+      Comparing vs Last Year — click to turn off
+    {% else %}
+      Compare vs Same Period Last Year
+    {% endif %}
+  </a>
+</div>
+
+<!-- Date Range Filter -->
+<div class="filter-bar" style="margin-bottom:4px">
+  <form method="get" style="display:contents" id="report-filter-form">
+    <input type="hidden" name="report"  value="{{ report }}" />
+    <input type="hidden" name="compare" value="{{ compare }}" />
+    <div class="form-group">
+      <label>From</label>
+      <input type="date" name="start_date" value="{{ start_date }}" onchange="this.form.submit()" />
+    </div>
+    <div class="form-group">
+      <label>To</label>
+      <input type="date" name="end_date" value="{{ end_date }}" onchange="this.form.submit()" />
+    </div>
+    <div class="form-group" style="justify-content:flex-end">
+      <label>&nbsp;</label>
+      <button type="submit" class="btn-primary">Apply</button>
+    </div>
+  </form>
+</div>
+{% if compare == 'yoy' %}
+<div style="font-size:.8rem;color:var(--text-muted);margin-bottom:12px;padding-left:2px">
+  Comparing <strong>{{ start_date }} – {{ end_date }}</strong>
+  vs <strong>{{ compare_start }} – {{ compare_end }}</strong> (same period last year)
+</div>
+{% endif %}
+
+<!-- Report Tabs -->
+<div class="report-tabs">
+  {% set tabs = [
+    ('pl','Profit & Loss'),('cashflow','Cash Flow'),('loss','Loss Analysis'),
+    ('best_sellers','Best Sellers'),('employees','Employee Costs'),('storage','Storage Rent')
+  ] %}
+  {% for tab_key, tab_label in tabs %}
+  <a href="?report={{ tab_key }}&start_date={{ start_date }}&end_date={{ end_date }}{% if compare %}&compare={{ compare }}{% endif %}{% if period %}&period={{ period }}{% endif %}"
+     class="report-tab {% if report == tab_key %}active{% endif %}">
+    {{ tab_label }}
+  </a>
+  {% endfor %}
+</div>
+
+<!-- ── Profit & Loss ────────────────────────────────────────────── -->
+{% if report == 'pl' and data %}
+
+{% if data.has_comparison %}
+{# ── YOY comparison table ── #}
+<div class="card">
+  <div class="card-title">Profit & Loss — Year-over-Year Comparison</div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th style="text-align:right">{{ start_date[:7] }} – {{ end_date[:7] }}</th>
+          <th style="text-align:right">{{ compare_start[:7] }} – {{ compare_end[:7] }}<br><small style="font-weight:400">(Last Year)</small></th>
+          <th style="text-align:right">Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% macro yoy_row(label, key, is_expense=false) %}
+        {% set curr = data[key] %}
+        {% set prev = data.prev[key] %}
+        {% set chg  = data.change[key] %}
+        <tr>
+          <td>{{ label }}</td>
+          <td style="text-align:right">Rs. {{ "{:,.0f}".format(curr) }}</td>
+          <td style="text-align:right;color:var(--text-muted)">Rs. {{ "{:,.0f}".format(prev) }}</td>
+          <td style="text-align:right">
+            {% if chg is not none %}
+              {% if (chg > 0 and not is_expense) or (chg < 0 and is_expense) %}
+                <span class="text-profit">↑ {{ chg|abs }}%</span>
+              {% elif chg == 0 %}
+                <span class="text-muted">—</span>
+              {% else %}
+                <span class="text-loss">↓ {{ chg|abs }}%</span>
+              {% endif %}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endmacro %}
+
+        <tr style="background:var(--bg)"><td colspan="4" style="font-weight:600;padding:6px 12px;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)">Income</td></tr>
+        {{ yoy_row('Sales Collected (Cash)', 'income') }}
+        {{ yoy_row('Storage Rent Collected', 'rent_collected') }}
+        <tr style="border-top:2px solid var(--border)">
+          <td><strong>Total Cash Received</strong></td>
+          <td style="text-align:right"><strong class="text-profit">Rs. {{ "{:,.0f}".format(data.total_income) }}</strong></td>
+          <td style="text-align:right;color:var(--text-muted)"><strong>Rs. {{ "{:,.0f}".format(data.prev.total_income) }}</strong></td>
+          {% set tc = data.change.get('total_income') %}
+          <td style="text-align:right">
+            {% if tc is not none %}
+              <span class="{{ 'text-profit' if tc >= 0 else 'text-loss' }}">
+                {{ '↑' if tc >= 0 else '↓' }} {{ tc|abs }}%
+              </span>
+            {% endif %}
+          </td>
+        </tr>
+
+        <tr style="background:var(--bg)"><td colspan="4" style="font-weight:600;padding:6px 12px;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)">Expenses</td></tr>
+        {{ yoy_row('Purchases', 'purchase_cost', true) }}
+        {{ yoy_row('Operating Expenses', 'expenses', true) }}
+        {{ yoy_row('Wages', 'wages', true) }}
+        <tr style="border-top:2px solid var(--border)">
+          <td><strong>Total Expenses</strong></td>
+          <td style="text-align:right"><strong class="text-loss">Rs. {{ "{:,.0f}".format(data.total_expenses) }}</strong></td>
+          <td style="text-align:right;color:var(--text-muted)"><strong>Rs. {{ "{:,.0f}".format(data.prev.total_expenses) }}</strong></td>
+          {% set te = data.change.get('total_expenses') %}
+          <td style="text-align:right">
+            {% if te is not none %}
+              <span class="{{ 'text-loss' if te >= 0 else 'text-profit' }}">
+                {{ '↑' if te >= 0 else '↓' }} {{ te|abs }}%
+              </span>
+            {% endif %}
+          </td>
+        </tr>
+
+        <tr style="border-top:3px solid var(--border)">
+          <td><strong>Net Profit</strong></td>
+          <td style="text-align:right">
+            <strong class="{{ 'text-profit' if data.net_profit >= 0 else 'text-loss' }}" style="font-size:1.1rem">
+              Rs. {{ "{:,.0f}".format(data.net_profit) }}
+            </strong>
+          </td>
+          <td style="text-align:right;color:var(--text-muted)">
+            <strong>Rs. {{ "{:,.0f}".format(data.prev.net_profit) }}</strong>
+          </td>
+          {% set np = data.change.get('net_profit') %}
+          <td style="text-align:right;font-weight:700">
+            {% if np is not none %}
+              <span class="{{ 'text-profit' if np >= 0 else 'text-loss' }}" style="font-size:1.05rem">
+                {{ '↑' if np >= 0 else '↓' }} {{ np|abs }}%
+              </span>
+            {% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% else %}
+{# ── Standard P&L (no comparison) ── #}
+<div class="two-col">
+  <div class="card">
+    <div class="card-title">Income (Cash Received)</div>
+    <table>
+      <tbody>
+        <tr><td>Sales Collected</td><td class="text-profit">Rs. {{ "{:,.0f}".format(data.income) }}</td></tr>
+        {% if data.invoiced != data.income %}
+        <tr><td style="padding-left:16px;font-size:.82rem;color:var(--text-muted)">└ Invoiced (incl. credit)</td>
+            <td style="font-size:.82rem;color:var(--text-muted)">Rs. {{ "{:,.0f}".format(data.invoiced) }}</td></tr>
+        {% endif %}
+        <tr><td>Rent Collected</td><td class="text-profit">Rs. {{ "{:,.0f}".format(data.rent_collected) }}</td></tr>
+        <tr style="border-top:2px solid var(--border)">
+          <td><strong>Total Income</strong></td>
+          <td><strong class="text-profit">Rs. {{ "{:,.0f}".format(data.total_income) }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-title">Expenses</div>
+    <table>
+      <tbody>
+        <tr><td>Purchases</td><td class="text-loss">Rs. {{ "{:,.0f}".format(data.purchase_cost) }}</td></tr>
+        <tr><td>Other Expenses</td><td class="text-loss">Rs. {{ "{:,.0f}".format(data.expenses) }}</td></tr>
+        <tr><td>Wages</td><td class="text-loss">Rs. {{ "{:,.0f}".format(data.wages) }}</td></tr>
+        <tr style="border-top:2px solid var(--border)">
+          <td><strong>Total Expenses</strong></td>
+          <td><strong class="text-loss">Rs. {{ "{:,.0f}".format(data.total_expenses) }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="card" style="margin-top:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <div class="card-title">Net Result</div>
+      <div style="font-size:2rem;font-weight:800;{{ 'color:var(--green-dark)' if data.net_profit >= 0 else 'color:var(--red-dark)' }}">
+        Rs. {{ "{:,.0f}".format(data.net_profit) }}
+      </div>
+    </div>
+    <div style="text-align:right">
+      <div class="card-title">Profit Margin</div>
+      <div style="font-size:2rem;font-weight:800;{{ 'color:var(--green-dark)' if data.net_profit >= 0 else 'color:var(--red-dark)' }}">
+        {{ "{:.1f}".format(data.profit_margin) }}%
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Best Sellers ─────────────────────────────────────────────── -->
+{% elif report == 'best_sellers' and data %}
+<div class="card">
+  <div class="card-title">Products Ranked by Revenue</div>
+  {% if data %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr><th>Product</th><th>Revenue</th><th>Profit</th><th>Volume (kg)</th><th>Margin %</th></tr>
+      </thead>
+      <tbody>
+        {% for r in data %}
+        <tr>
+          <td><strong>{{ r.name }}</strong></td>
+          <td>Rs. {{ "{:,.0f}".format(r.revenue) }}</td>
+          <td class="{{ 'text-profit' if r.profit >= 0 else 'text-loss' }}">
+            Rs. {{ "{:,.0f}".format(r.profit) }}
+          </td>
+          <td>{{ "{:,.1f}".format(r.volume_kg) }} kg</td>
+          <td class="{{ 'text-profit' if r.profit_margin >= 0 else 'text-loss' }}">
+            {{ r.profit_margin }}%
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state"><i class="ti ti-chart-bar"></i><p>No sales in this period.</p></div>
+  {% endif %}
+</div>
+
+<!-- ── Loss Analysis ────────────────────────────────────────────── -->
+{% elif report == 'loss' and data %}
+<div class="two-col">
+  <div class="card">
+    <div class="card-title">Loss by Product</div>
+    {% if data.by_product %}
+    <table>
+      <thead><tr><th>Product</th><th>KG Lost</th><th>Value Lost</th></tr></thead>
+      <tbody>
+        {% for r in data.by_product %}
+        <tr>
+          <td><strong>{{ r.name }}</strong></td>
+          <td class="text-loss">{{ "{:,.1f}".format(r.kg_lost) }} kg</td>
+          <td class="text-loss">Rs. {{ "{:,.0f}".format(r.value_lost or 0) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="text-muted">No losses in this period.</p>{% endif %}
+  </div>
+  <div class="card">
+    <div class="card-title">Loss by Stage</div>
+    {% if data.by_stage %}
+    <table>
+      <thead><tr><th>Stage</th><th>KG Lost</th><th>Value Lost</th></tr></thead>
+      <tbody>
+        {% for r in data.by_stage %}
+        <tr>
+          <td>{{ r.loss_stage.replace('_',' ').title() }}</td>
+          <td class="text-loss">{{ "{:,.1f}".format(r.kg_lost) }} kg</td>
+          <td class="text-loss">Rs. {{ "{:,.0f}".format(r.value_lost or 0) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="text-muted">No losses in this period.</p>{% endif %}
+    <hr class="section-divider" />
+    <p><strong>Total lost:</strong> {{ data.total_lost_kg }} kg ({{ data.loss_pct }}% of purchases)</p>
+  </div>
+</div>
+
+<!-- ── Employee Costs ───────────────────────────────────────────── -->
+{% elif report == 'employees' and data %}
+<div class="card" style="margin-bottom:14px">
+  <div style="display:flex;gap:40px">
+    <div><div class="card-title">Total Wages</div>
+      <div class="stat-value text-loss">Rs. {{ "{:,.0f}".format(data.total_wages) }}</div></div>
+    <div><div class="card-title">% of Revenue</div>
+      <div class="stat-value text-warn">{{ data.labor_pct }}%</div></div>
+    <div><div class="card-title">Total Revenue</div>
+      <div class="stat-value text-profit">Rs. {{ "{:,.0f}".format(data.total_revenue) }}</div></div>
+  </div>
+</div>
+<div class="card">
+  <div class="card-title">Per Employee</div>
+  {% if data.employees %}
+  <table>
+    <thead><tr><th>Employee</th><th>Role</th><th>Days Worked</th><th>Total Paid</th></tr></thead>
+    <tbody>
+      {% for r in data.employees %}
+      <tr>
+        <td><strong>{{ r.name }}</strong></td>
+        <td class="text-muted">{{ r.role or '—' }}</td>
+        <td>{{ r.total_days }}</td>
+        <td>Rs. {{ "{:,.0f}".format(r.total_paid) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty-state"><i class="ti ti-coin"></i><p>No wage payments in this period.</p></div>{% endif %}
+</div>
+
+<!-- ── Storage Rent Report ──────────────────────────────────────── -->
+{% elif report == 'storage' and data %}
+<div class="stats-grid" style="margin-bottom:16px">
+  <div class="stat-card stat-profit">
+    <div class="stat-label">Rent Collected</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(data.collected) }}</div>
+  </div>
+  <div class="stat-card {% if data.outstanding > 0 %}stat-loss{% endif %}">
+    <div class="stat-label">Outstanding</div>
+    <div class="stat-value">Rs. {{ "{:,.0f}".format(data.outstanding) }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Records</div>
+    <div class="stat-value">{{ data.active_records }}</div>
+    <div class="stat-sub">{{ data.active_sacks }} sacks total</div>
+  </div>
+</div>
+{% if data.by_customer %}
+<div class="card">
+  <div class="card-title">Outstanding by Customer</div>
+  <table>
+    <thead><tr><th>Customer</th><th>Outstanding (Rs.)</th></tr></thead>
+    <tbody>
+      {% for r in data.by_customer %}
+      <tr>
+        <td><strong>{{ r.name }}</strong></td>
+        <td class="text-loss"><strong>Rs. {{ "{:,.0f}".format(r.outstanding) }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- ── Cash Flow ────────────────────────────────────────────────── -->
+{% elif report == 'cashflow' %}
+<div class="chart-card" style="max-width:100%">
+  <div class="card-title">Cash Flow — Income vs Expenses</div>
+  <canvas id="chart-cashflow-report" style="max-height:400px"></canvas>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+{% if report == 'cashflow' %}
+(async () => {
+  const res = await fetch('/api/cash-flow');
+  const d = await res.json();
+  new Chart(document.getElementById('chart-cashflow-report'), {
+    type: 'line',
+    data: {
+      labels: d.labels,
+      datasets: [
+        { label: 'Income', data: d.income, borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,.1)', tension: .3, fill: true },
+        { label: 'Expenses', data: d.expenses, borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,.1)', tension: .3, fill: true },
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'top' } } }
+  });
+})();
+{% endif %}
+</script>
+{% endblock %}

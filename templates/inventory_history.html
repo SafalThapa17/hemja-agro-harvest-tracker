@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }} History — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-history"></i> {{ product.name }} — Full History</div>
+    <div class="page-subtitle">Current stock: {{ product.current_stock_kg }} {{ product.unit }}</div>
+  </div>
+  <a href="{{ url_for('inventory.index') }}" class="btn-secondary">
+    <i class="ti ti-arrow-left"></i> Back to Inventory
+  </a>
+</div>
+
+<div class="two-col">
+  <!-- Purchases -->
+  <div class="card">
+    <div class="card-title">Purchases</div>
+    {% if purchases %}
+    <table>
+      <thead><tr><th>Date</th><th>Qty (kg)</th><th>Price/kg</th><th>Total</th><th>Supplier</th></tr></thead>
+      <tbody>
+        {% for p in purchases %}
+        <tr>
+          <td>{{ p.date }}</td>
+          <td>{{ p.quantity_kg }}</td>
+          <td>Rs. {{ "{:,.2f}".format(p.price_per_kg) }}</td>
+          <td class="text-profit">Rs. {{ "{:,.0f}".format(p.total_cost_npr) }}</td>
+          <td>{{ p.supplier_name or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">No purchases yet.</p>
+    {% endif %}
+  </div>
+
+  <!-- Sales -->
+  <div class="card">
+    <div class="card-title">Sales</div>
+    {% if sales %}
+    <table>
+      <thead><tr><th>Date</th><th>Qty (kg)</th><th>Price/kg</th><th>Revenue</th><th>Profit</th><th>Customer</th></tr></thead>
+      <tbody>
+        {% for s in sales %}
+        <tr>
+          <td>{{ s.date }}</td>
+          <td>{{ s.quantity_kg }}</td>
+          <td>Rs. {{ "{:,.2f}".format(s.price_per_kg) }}</td>
+          <td>Rs. {{ "{:,.0f}".format(s.total_revenue_npr) }}</td>
+          <td class="{{ 'text-profit' if (s.profit_npr or 0) >= 0 else 'text-loss' }}">
+            Rs. {{ "{:,.0f}".format(s.profit_npr or 0) }}
+          </td>
+          <td>{{ s.customer_name or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">No sales yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Losses -->
+<div class="card" style="margin-top:14px">
+  <div class="card-title">Losses</div>
+  {% if losses %}
+  <table>
+    <thead><tr><th>Date</th><th>Qty Lost</th><th>Stage</th><th>Reason</th><th>Value Lost</th></tr></thead>
+    <tbody>
+      {% for l in losses %}
+      <tr>
+        <td>{{ l.date }}</td>
+        <td class="text-loss">{{ l.quantity_lost_kg }} kg</td>
+        <td>{{ l.loss_stage }}</td>
+        <td>{{ l.loss_reason }}</td>
+        <td class="text-loss">Rs. {{ "{:,.0f}".format(l.estimated_value_npr or 0) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-muted">No losses recorded for this product.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+</script>
+{% endblock %}

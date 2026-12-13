@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Outstanding Rent — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-alert-triangle"></i> Outstanding Rent</div>
+    <div class="page-subtitle">Customers with unpaid storage rent balances</div>
+  </div>
+  <a href="{{ url_for('storage.index') }}" class="btn-secondary">
+    <i class="ti ti-arrow-left"></i> Back to Active Storage
+  </a>
+</div>
+
+<div class="card">
+  {% if records %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Customer</th>
+          <th>Product</th>
+          <th>Sacks Remaining</th>
+          <th>Date In</th>
+          <th>Outstanding Rent</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr class="row-outstanding">
+          <td><strong>{{ r.customer_name }}</strong></td>
+          <td>{{ r.product_name }}</td>
+          <td>{{ r.sacks_remaining }}</td>
+          <td>{{ r.date_in }}</td>
+          <td class="text-loss"><strong>Rs. {{ "{:,.0f}".format(r.total_outstanding) }}</strong></td>
+          <td>
+            <button class="btn-primary btn-sm" onclick="openModal('modal-withdrawal')">
+              <i class="ti ti-arrow-bar-up"></i> Collect
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-circle-check"></i>
+    <p>No outstanding rent balances. All paid up!</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+</script>
+{% endblock %}

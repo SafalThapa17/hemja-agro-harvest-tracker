@@ -1,0 +1,21 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Business data: never commit real records
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Large generated files
+models/
+
+# Local / editor
+.DS_Store
+.env
+.claude/settings.local.json
+
+# Local notes
+harvest_tracker_briefing.md

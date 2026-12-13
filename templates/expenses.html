@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Expenses — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-receipt"></i> Expenses</div>
+    <div class="page-subtitle">All business costs excluding purchases and wages</div>
+  </div>
+  <button class="btn-primary" onclick="openModal('modal-expense')">
+    <i class="ti ti-plus"></i> New Expense
+  </button>
+</div>
+
+<!-- Summary by Category -->
+{% if summary %}
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Summary by Category</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px">
+    {% for row in summary %}
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg);border-radius:8px">
+      <span style="font-size:.85rem;font-weight:600">{{ row.category }}</span>
+      <span class="text-loss" style="font-weight:700">Rs. {{ "{:,.0f}".format(row.total) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Filters -->
+<div class="filter-bar">
+  <form method="get" style="display:contents">
+    <div class="form-group">
+      <label>Category</label>
+      <select name="category" onchange="this.form.submit()">
+        <option value="">All categories</option>
+        {% for cat in categories %}
+        <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>From</label>
+      <input type="date" name="start_date" value="{{ filters.start_date or '' }}" onchange="this.form.submit()" />
+    </div>
+    <div class="form-group">
+      <label>To</label>
+      <input type="date" name="end_date" value="{{ filters.end_date or '' }}" onchange="this.form.submit()" />
+    </div>
+  </form>
+</div>
+
+<!-- Table -->
+<div class="card">
+  {% if expenses %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Category</th>
+          <th>Amount</th>
+          <th>Description</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in expenses %}
+        <tr>
+          <td>{{ e.date }}</td>
+          <td><span class="badge badge-red">{{ e.category }}</span></td>
+          <td><strong class="text-loss">Rs. {{ "{:,.0f}".format(e.amount_npr) }}</strong></td>
+          <td>{{ e.description or '—' }}</td>
+          <td>
+            <button class="btn-icon btn-danger btn-sm" onclick="deleteExpense({{ e.id }})">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-receipt"></i>
+    <p>No expenses recorded yet.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+async function deleteExpense(id) {
+  if (!confirm('Delete this expense?')) return;
+  const res = await fetch(`/expenses/delete/${id}`, {method:'POST'});
+  const j = await res.json();
+  if (j.success) { showToast('✓ Deleted'); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}

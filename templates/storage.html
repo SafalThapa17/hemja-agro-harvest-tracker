@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Storage Rent — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-building-warehouse"></i> Storage Rent</div>
+    <div class="page-subtitle">Active storage records — as of {{ today }}</div>
+  </div>
+  <div style="display:flex;gap:10px">
+    <a href="{{ url_for('storage.outstanding') }}" class="btn-secondary">
+      <i class="ti ti-alert-triangle"></i> Outstanding Rent
+    </a>
+    <button class="btn-secondary" onclick="openModal('modal-withdrawal')">
+      <i class="ti ti-arrow-bar-up"></i> Withdrawal
+    </button>
+    <button class="btn-primary" onclick="openModal('modal-intake')">
+      <i class="ti ti-plus"></i> New Intake
+    </button>
+  </div>
+</div>
+
+<div class="card">
+  {% if active %}
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Customer</th>
+          <th>Product</th>
+          <th>Sacks In</th>
+          <th>Sacks Remaining</th>
+          <th>Date In</th>
+          <th>Pricing Model</th>
+          <th>Rate</th>
+          <th>Upfront Paid</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in active %}
+        <tr class="{% if r.status == 'active' %}{% endif %}" style="cursor:pointer"
+            onclick="viewRecord({{ r.id }})">
+          <td><strong>{{ r.customer_name }}</strong></td>
+          <td>{{ r.product_name }}</td>
+          <td>{{ r.sacks_in }}</td>
+          <td>
+            {% if r.sacks_remaining == 0 %}
+            <span class="badge badge-gray">All out</span>
+            {% elif r.sacks_remaining < r.sacks_in %}
+            <span class="badge badge-amber">{{ r.sacks_remaining }} left</span>
+            {% else %}
+            <span class="badge badge-green">{{ r.sacks_remaining }}</span>
+            {% endif %}
+          </td>
+          <td>{{ r.date_in }}</td>
+          <td>
+            {% if r.pricing_model == 'season' %}
+            <span class="badge badge-amber">🥔 Season Flat</span>
+            {% else %}
+            <span class="badge badge-blue">Daily Accrual</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.pricing_model == 'season' %}
+            Rs. {{ r.rate_per_sack_npr }}/sack
+            {% else %}
+            Rs. {{ r.monthly_rate_per_sack_npr }}/sack/mo
+            {% endif %}
+          </td>
+          <td>Rs. {{ "{:,.0f}".format(r.upfront_paid_npr or 0) }}</td>
+          <td><span class="badge badge-green">Active</span></td>
+          <td>
+            <button class="btn-icon btn-danger btn-sm" title="Delete record"
+                    onclick="event.stopPropagation(); deleteStorage({{ r.id }}, '{{ r.customer_name }}')">
+              <i class="ti ti-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="ti ti-building-warehouse"></i>
+    <p>No active storage records. Use <strong>New Intake</strong> to register stored goods.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Record detail panel -->
+<div class="modal hidden" id="modal-record-detail">
+  <div class="modal-header">
+    <h3><i class="ti ti-building-warehouse"></i> Storage Record Detail</h3>
+    <button class="modal-close" onclick="closeAllModals()"><i class="ti ti-x"></i></button>
+  </div>
+  <div id="record-detail-content" style="font-size:.88rem">Loading...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+async function viewRecord(id) {
+  document.getElementById('modal-record-detail').classList.remove('hidden');
+  document.getElementById('modal-overlay').classList.remove('hidden');
+  document.getElementById('record-detail-content').innerHTML = '<p class="text-muted">Loading…</p>';
+  const res = await fetch(`/storage/record/${id}`);
+  const j = await res.json();
+  const r = j.record;
+  let html = `
+    <p><strong>Customer:</strong> ${r.customer_name}</p>
+    <p><strong>Product:</strong> ${r.product_name}</p>
+    <p><strong>Sacks:</strong> ${r.sacks_in} in, ${r.sacks_remaining} remaining</p>
+    <p><strong>Date In:</strong> ${r.date_in}</p>
+    <p><strong>Pricing:</strong> ${r.pricing_model === 'season'
+      ? '🥔 Season flat — Rs.' + r.rate_per_sack_npr + '/sack'
+      : 'Daily — Rs.' + r.monthly_rate_per_sack_npr + '/sack/month'}</p>
+    <hr class="section-divider" />
+    <strong>Withdrawals</strong>`;
+  if (j.withdrawals.length === 0) {
+    html += '<p class="text-muted" style="margin-top:8px">None yet.</p>';
+  } else {
+    html += `<table style="width:100%;margin-top:8px">
+      <thead><tr>
+        <th>Date</th><th>Sacks Out</th><th>Rent Due</th><th>Paid</th><th>Outstanding</th><th></th>
+      </tr></thead><tbody>`;
+    j.withdrawals.forEach(w => {
+      html += `<tr>
+        <td>${w.withdrawal_date}</td>
+        <td>${w.sacks_withdrawn}</td>
+        <td>Rs. ${w.rent_due_npr.toLocaleString()}</td>
+        <td>Rs. ${w.amount_paid_npr.toLocaleString()}</td>
+        <td class="${w.outstanding_npr > 0 ? 'text-loss' : 'text-profit'}">
+          Rs. ${(w.outstanding_npr || 0).toLocaleString()}
+        </td>
+        <td>
+          <button class="btn-icon btn-danger btn-sm" title="Delete withdrawal"
+                  onclick="deleteWithdrawal(${w.id}, ${r.id})">
+            <i class="ti ti-trash"></i>
+          </button>
+        </td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+  }
+  document.getElementById('record-detail-content').innerHTML = html;
+}
+
+async function deleteWithdrawal(withdrawalId, recordId) {
+  if (!confirm('Delete this withdrawal?\n\nThe sacks will be restored to the storage record.')) return;
+  const res = await fetch(`/storage/withdraw/delete/${withdrawalId}`, { method: 'POST' });
+  const j = await res.json();
+  if (j.success) {
+    showToast('✓ ' + j.message);
+    viewRecord(recordId);               // refresh the detail panel
+    setTimeout(() => location.reload(), 1200); // reload page to update sacks counts
+  } else {
+    showToast('✗ ' + j.message, 'error');
+  }
+}
+
+async function deleteStorage(id, customerName) {
+  if (!confirm(`Delete storage record for "${customerName}"?\n\nBlocked if withdrawals exist — delete those first.`)) return;
+  const res = await fetch(`/storage/intake/delete/${id}`, { method: 'POST' });
+  const j = await res.json();
+  if (j.success) { showToast('✓ Storage record deleted'); setTimeout(() => location.reload(), 600); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}

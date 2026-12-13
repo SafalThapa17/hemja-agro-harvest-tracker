@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Settings — Harvest Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title"><i class="ti ti-settings"></i> Settings</div>
+    <div class="page-subtitle">App configuration — rarely changed</div>
+  </div>
+</div>
+
+<div class="two-col">
+  <!-- Business Settings -->
+  <div class="card">
+    <div class="card-title">Business Settings</div>
+    <form id="form-settings" onsubmit="saveSettings(event)">
+      <div class="form-group" style="margin-bottom:14px">
+        <label>Business Name</label>
+        <input type="text" name="business_name" value="{{ settings.get('business_name','My Harvest Business') }}" />
+      </div>
+      <div class="form-group" style="margin-bottom:14px">
+        <label>Currency Symbol</label>
+        <input type="text" name="currency_symbol" value="{{ settings.get('currency_symbol','Rs.') }}" />
+      </div>
+      <hr class="section-divider" />
+      <div class="card-title" style="margin-top:4px">Monthly Fixed Costs Target</div>
+      <div class="form-group" style="margin-bottom:6px">
+        <label>Bank Loan EMI (Rs. / month)</label>
+        <input type="number" name="loan_emi_monthly" step="1" min="0"
+               value="{{ settings.get('loan_emi_monthly','0') }}"
+               placeholder="e.g. 50000" />
+      </div>
+      <div style="font-size:.8rem;color:var(--text-muted);margin-bottom:14px;padding:10px 12px;background:var(--bg);border-radius:8px;border:1px solid var(--border)">
+        <strong>Monthly salaries are added automatically</strong> from any employee you set to
+        <em>Monthly</em> pay type in the Employees page — no need to enter them here.<br>
+        Together with the loan EMI above, they form the monthly target shown on your Dashboard.
+      </div>
+      <hr class="section-divider" />
+      <div class="card-title" style="margin-top:4px">Calendar Display</div>
+      <div class="form-group" style="margin-bottom:14px">
+        <label>Date Format</label>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:normal">
+            <input type="radio" name="use_bs_calendar" value="no"
+                   {% if settings.get('use_bs_calendar','no') != 'yes' %}checked{% endif %}
+                   style="width:auto;margin:0" />
+            Gregorian (A.D.) — 2026-06-07
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:normal">
+            <input type="radio" name="use_bs_calendar" value="yes"
+                   {% if settings.get('use_bs_calendar','no') == 'yes' %}checked{% endif %}
+                   style="width:auto;margin:0" />
+            Bikram Sambat (B.S.) — Nepali calendar
+          </label>
+        </div>
+        <small style="color:var(--text-muted);margin-top:6px;display:block">
+          Dates are displayed in B.S. across all pages. Data is always stored in A.D. internally.
+          Save settings and reload the page to apply.
+        </small>
+      </div>
+      <hr class="section-divider" />
+      <div class="card-title" style="margin-top:4px">Potato Season Settings</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Season Start</label>
+          <input type="date" name="potato_season_start" value="{{ settings.get('potato_season_start','') }}" />
+        </div>
+        <div class="form-group">
+          <label>Season End</label>
+          <input type="date" name="potato_season_end" value="{{ settings.get('potato_season_end','') }}" />
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:14px">
+        <label>Potato Rate per Sack (Rs.)</label>
+        <input type="number" name="potato_rate_per_sack" value="{{ settings.get('potato_rate_per_sack','500') }}" step="1" min="0" />
+      </div>
+      <div class="modal-footer" style="padding-top:12px;margin-top:4px">
+        <button type="submit" class="btn-primary"><i class="ti ti-device-floppy"></i> Save Settings</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Backup & Restore -->
+  <div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-title">Database Backup</div>
+      <p style="color:var(--text-muted);font-size:.86rem;margin-bottom:14px">
+        Download a copy of your database file. Save it to Google Drive or an external disk.
+      </p>
+      <a href="{{ url_for('settings.backup_download') }}" class="btn-primary">
+        <i class="ti ti-download"></i> Download harvest.db
+      </a>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Restore from Backup</div>
+      <p style="color:var(--text-muted);font-size:.86rem;margin-bottom:14px">
+        ⚠️ <strong>This will overwrite all current data.</strong> Only restore if you have a backup file.
+      </p>
+      <form id="form-restore" onsubmit="restoreDB(event)">
+        <div class="form-group" style="margin-bottom:12px">
+          <label>Select .db file</label>
+          <input type="file" accept=".db" name="file" id="restore-file" style="padding:6px" />
+        </div>
+        <button type="submit" class="btn-danger" style="padding:9px 18px">
+          <i class="ti ti-upload"></i> Restore Database
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+initDropdowns({{ products|tojson }}, {{ suppliers|tojson }}, {{ customers|tojson }}, {{ employees|tojson }}, {{ active_storage|tojson }});
+
+async function saveSettings(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  const res = await fetch('/settings/update', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const j = await res.json();
+  if (j.success) showToast('✓ Settings saved');
+  else showToast('✗ ' + j.message, 'error');
+}
+
+async function restoreDB(e) {
+  e.preventDefault();
+  if (!confirm('⚠️ This will REPLACE all your data with the backup file. Are you sure?')) return;
+  const formData = new FormData(e.target);
+  const res = await fetch('/settings/backup/restore', { method:'POST', body: formData });
+  const j = await res.json();
+  if (j.success) { showToast('✓ ' + j.message); setTimeout(() => location.reload(), 1000); }
+  else showToast('✗ ' + j.message, 'error');
+}
+</script>
+{% endblock %}
